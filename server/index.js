@@ -9,6 +9,12 @@ app.use(cors());
 app.use(express.json());
  
 mongoose.connect('mongodb+srv://chinnag927_db_user:ckOPn9LAdFcF8TXr@lsign.5jdlmqt.mongodb.net/losign')
+        .then(()=>{
+            console.log('MongoDB connected');
+        })
+        .catch((err)=>{
+            console.log("Error connecting to MongoDB: ", err);
+        });
 
 
 app.post('/login', async (req, res) => {
