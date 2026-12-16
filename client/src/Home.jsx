@@ -45,11 +45,14 @@ function Home() {
     ];
 
     useEffect(() => {
-        if (!user.email) return;
+        if (!user.email) {
+            navigate('/login', { replace: true });
+            return;
+        }
         axios.get(`/api/bookings/${user.email}`)
             .then((res) => setBookings(res.data))
             .catch((err) => console.error('Error loading bookings:', err));
-    }, [user.email]);
+    }, [user.email, navigate]);
 
     const handleBooking = async (game) => {
         const alreadyBooked = bookings.some((booking) => booking.gameId === game.id);
@@ -81,8 +84,10 @@ function Home() {
 
     const handleLogout = () => {
         localStorage.removeItem('user');
-        navigate('/login');
+        navigate('/login', { replace: true });
     };
+
+    if (!user.email) return null;
 
     return (
         <div className="gaming-dashboard">

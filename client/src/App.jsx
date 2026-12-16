@@ -4,8 +4,12 @@ import Login from './Login';
 import Home from './Home';
 
 function ProtectedRoute({ children }) {
-  const user = localStorage.getItem('user');
-  return user ? children : <Navigate to="/login" replace />;
+  try {
+    const user = JSON.parse(localStorage.getItem('user'));
+    return user && user.email ? children : <Navigate to="/login" replace />;
+  } catch {
+    return <Navigate to="/login" replace />;
+  }
 }
 
 function App() {
