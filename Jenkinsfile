@@ -27,7 +27,7 @@ pipeline {
     stage('Deploy to AWS') {
       steps {
         sshagent(['mern-ssh']) {
-          sh 'ssh -o StrictHostKeyChecking=no ubuntu@52.62.242.27 "sudo docker compose pull && sudo docker compose up -d"'
+          sh 'ssh -o StrictHostKeyChecking=no ubuntu@13.54.241.6 "sudo docker compose pull && sudo docker compose up -d"'
         }
       }
     }
