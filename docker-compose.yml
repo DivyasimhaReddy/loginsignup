@@ -2,6 +2,8 @@ services:
   server:
     image: harshithreddi/mern-server:latest
     restart: always
+    env_file:
+      - .env
     ports:
       - "5000:5000"
 

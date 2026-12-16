@@ -1,3 +1,4 @@
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
@@ -8,7 +9,7 @@ const BookingModel = require('./models/Booking');
 app.use(cors());
 app.use(express.json());
 
-mongoose.connect('mongodb+srv://chinnag927_db_user:ckOPn9LAdFcF8TXr@lsign.5jdlmqt.mongodb.net/losign')
+mongoose.connect(process.env.MONGO_URI)
     .then(() => {
         console.log('MongoDB connected');
     })
