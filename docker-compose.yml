@@ -1,22 +1,14 @@
 services:
-  mongo:
-    image: mongo:7
-    volumes:
-      - mongo_data:/data/db
-
   server:
     image: harshithreddi/mern-server:latest
-    environment:
-      - MONGO_URI=mongodb://mongo:27017/mydb
-    depends_on:
-      - mongo
+    restart: always
     ports:
       - "5000:5000"
 
   client:
     image: harshithreddi/mern-client:latest
+    restart: always
     ports:
-      - "80:80"
-
-volumes:
-  mongo_data:
+      - "3000:80"
+    depends_on:
+      - server
