@@ -16,7 +16,8 @@ function Home() {
             category: 'Battle Royale',
             fee: 100,
             prize: '₹10,000',
-            image: 'https://unsplash.com'
+            icon: '🔫',
+            banner: 'linear-gradient(135deg, #f59e0b, #b45309)'
         },
         {
             id: 2,
@@ -24,7 +25,8 @@ function Home() {
             category: 'Battle Royale',
             fee: 50,
             prize: '₹5,000',
-            image: 'https://unsplash.com'
+            icon: '🔥',
+            banner: 'linear-gradient(135deg, #ef4444, #991b1b)'
         },
         {
             id: 3,
@@ -32,7 +34,8 @@ function Home() {
             category: 'FPS Gaming',
             fee: 150,
             prize: '₹15,000',
-            image: 'https://unsplash.com'
+            icon: '🎯',
+            banner: 'linear-gradient(135deg, #ec4899, #831843)'
         },
         {
             id: 4,
@@ -40,7 +43,8 @@ function Home() {
             category: 'Adventure',
             fee: 80,
             prize: '₹3,000',
-            image: 'https://unsplash.com'
+            icon: '⛏️',
+            banner: 'linear-gradient(135deg, #22c55e, #166534)'
         }
     ];
 
@@ -108,7 +112,16 @@ function Home() {
                 .section-title { margin: 40px 0 20px; }
                 .games { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
                 .game-card { background: #1e293b; border-radius: 12px; overflow: hidden; }
-                .game-card img { width: 100%; height: 180px; object-fit: cover; }
+                .game-banner {
+                    width: 100%;
+                    height: 150px;
+                    display: flex;
+                    flex-direction: column;
+                    justify-content: center;
+                    align-items: center;
+                    font-size: 48px;
+                    font-weight: bold;
+                }
                 .game-details { padding: 18px; }
                 .game-details h3 { color: #38bdf8; margin-top: 0; }
                 .game-details p { color: #cbd5e1; margin: 6px 0; }
@@ -160,7 +173,9 @@ function Home() {
                         const isBooked = bookings.some((b) => b.gameId === game.id);
                         return (
                             <div className="game-card" key={game.id}>
-                                <img src={game.image} alt={game.name} />
+                                <div className="game-banner" style={{ background: game.banner }}>
+                                    <span>{game.icon}</span>
+                                </div>
                                 <div className="game-details">
                                     <h3>{game.name}</h3>
                                     <p>{game.category}</p>
