@@ -14,14 +14,15 @@ function Login() {
 
         axios.post('/api/login', { email, password })
             .then(result => {
-                if (result.data === "Success" || result.data?.status === "Success") {
+                if (result.data?.status === "Success" && result.data?.token) {
                     localStorage.setItem('user', JSON.stringify({
+                        token: result.data.token,
                         name: result.data?.name || email.split('@')[0],
                         email: result.data?.email || email
                     }));
                     navigate('/home');
                 } else {
-                    setError(result.data || 'Invalid email or password');
+                    setError(typeof result.data === 'string' ? result.data : 'Invalid email or password');
                 }
             })
             .catch(err => {

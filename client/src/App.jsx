@@ -6,7 +6,7 @@ import Home from './Home';
 function ProtectedRoute({ children }) {
   try {
     const user = JSON.parse(localStorage.getItem('user'));
-    return user && user.email ? children : <Navigate to="/login" replace />;
+    return user && user.token ? children : <Navigate to="/login" replace />;
   } catch {
     return <Navigate to="/login" replace />;
   }

@@ -49,14 +49,23 @@ function Home() {
     ];
 
     useEffect(() => {
-        if (!user.email) {
+        if (!user.token) {
             navigate('/login', { replace: true });
             return;
         }
-        axios.get(`/api/bookings/${user.email}`)
+        axios.get('/api/bookings', {
+            headers: { Authorization: `Bearer ${user.token}` }
+        })
             .then((res) => setBookings(res.data))
-            .catch((err) => console.error('Error loading bookings:', err));
-    }, [user.email, navigate]);
+            .catch((err) => {
+                if (err.response?.status === 401 || err.response?.status === 403) {
+                    localStorage.removeItem('user');
+                    navigate('/login', { replace: true });
+                } else {
+                    console.error('Error loading bookings:', err);
+                }
+            });
+    }, [user.token, navigate]);
 
     const handleBooking = async (game) => {
         const alreadyBooked = bookings.some((booking) => booking.gameId === game.id);
@@ -68,12 +77,13 @@ function Home() {
 
         try {
             const res = await axios.post('/api/bookings', {
-                userEmail: user.email,
                 gameId: game.id,
                 name: game.name,
                 category: game.category,
                 fee: game.fee,
                 prize: game.prize
+            }, {
+                headers: { Authorization: `Bearer ${user.token}` }
             });
 
             setBookings([res.data, ...bookings]);
@@ -91,7 +101,7 @@ function Home() {
         navigate('/login', { replace: true });
     };
 
-    if (!user.email) return null;
+    if (!user.token) return null;
 
     return (
         <div className="gaming-dashboard">
