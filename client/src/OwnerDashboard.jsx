@@ -1,17 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { Bus, Route, History, LogOut, Plus, ArrowLeft, UserPlus } from 'lucide-react';
 
-const [showBulk, setShowBulk] = useState(false);
-const [bulkText, setBulkText] = useState('');
-const [bulkLoading, setBulkLoading] = useState(false);
-
-
 export default function OwnerDashboard({ user, socket, api, onLogout }) {
   const [tab, setTab] = useState('buses');
   const [trips, setTrips] = useState([]);
   const [passengers, setPassengers] = useState([]);
   const [selectedTripId, setSelectedTripId] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [showBulk, setShowBulk] = useState(false);
+  const [bulkText, setBulkText] = useState('');
+  const [bulkLoading, setBulkLoading] = useState(false);
 
   const [tripForm, setTripForm] = useState({
     source: '',
@@ -29,6 +27,7 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
     seatNumber: '',
     boardingPoint: ''
   });
+
 
   useEffect(() => {
     Promise.all([api('/trips'), api('/passengers')])
