@@ -158,12 +158,18 @@ route('get', '/passengers', auth, async (req, res) => {
   });
   
   route('post', '/passengers', auth, async (req, res) => {
-    const bookingId = req.body.bookingId || `BK-${Math.floor(1000 + Math.random() * 9000)}`;
-    const p = await popPax(Passenger.findById((await Passenger.create({ ...req.body, bookingId, ownerId: req.user.ownerId, isDemo: false }))._id));
-    io.to(`owner_${req.user.ownerId}`).emit('passenger_updated', p);
-    io.to(`trip_${p.tripId._id}`).emit('passenger_updated', p);
-    res.json(p);
+    try {
+      const bookingId = req.body.bookingId || `BK-${Math.floor(1000 + Math.random() * 9000)}`;
+      const created = await Passenger.create({ ...req.body, bookingId, ownerId: req.user.ownerId, isDemo: false });
+      const p = await popPax(Passenger.findById(created._id));
+      io.to(`owner_${req.user.ownerId}`).emit('passenger_updated', p);
+      if (p.tripId?._id) io.to(`trip_${p.tripId._id}`).emit('passenger_updated', p);
+      res.json(p);
+    } catch (e) {
+      res.status(400).json({ message: e.message });
+    }
   });
+
   
   route('put', '/passengers/:id', auth, async (req, res) => {
     const p = await popPax(Passenger.findByIdAndUpdate(req.params.id, req.body, { new: true }));
