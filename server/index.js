@@ -212,7 +212,42 @@ route('post', '/passengers', auth, async (req, res) => {
     res.status(400).json({ message: e.message });
   }
 });
-
+route('post', '/passengers/bulk', auth, async (req, res) => {
+    try {
+      const { tripId, passengers: list } = req.body;
+      if (!tripId || !Array.isArray(list) || list.length === 0) {
+        return res.status(400).json({ message: 'Provide tripId and at least one passenger' });
+      }
+  
+      const docs = list
+        .filter((p) => p.name && p.seatNumber)
+        .map((p, idx) => ({
+          tripId,
+          ownerId: req.user.ownerId,
+          bookingId: `BK-${Math.floor(1000 + Math.random() * 9000)}-${idx + 1}`,
+          name: String(p.name).trim(),
+          seatNumber: String(p.seatNumber).trim().toUpperCase(),
+          phone: p.phone ? String(p.phone).trim() : '',
+          boardingPoint: p.boardingPoint ? String(p.boardingPoint).trim() : '',
+          status: 'Pending',
+          isDemo: false
+        }));
+  
+      const inserted = await Passenger.insertMany(docs);
+      const ids = inserted.map((d) => d._id);
+      const populated = await popPax(Passenger.find({ _id: { $in: ids } })).sort({ seatNumber: 1 });
+  
+      populated.forEach((p) => {
+        io.to(`owner_${req.user.ownerId}`).emit('passenger_updated', p);
+        if (p.tripId?._id) io.to(`trip_${p.tripId._id}`).emit('passenger_updated', p);
+      });
+  
+      res.json(populated);
+    } catch (e) {
+      res.status(400).json({ message: e.message });
+    }
+  });
+  
 route('put', '/passengers/:id', auth, async (req, res) => {
   const p = await popPax(Passenger.findByIdAndUpdate(req.params.id, req.body, { new: true }));
   io.to(`owner_${p.ownerId}`).emit('passenger_updated', p);

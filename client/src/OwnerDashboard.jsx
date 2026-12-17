@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Bus, Route, History, LogOut, Plus, ArrowLeft, UserPlus } from 'lucide-react';
 
+const [showBulk, setShowBulk] = useState(false);
+const [bulkText, setBulkText] = useState('');
+const [bulkLoading, setBulkLoading] = useState(false);
+
+
 export default function OwnerDashboard({ user, socket, api, onLogout }) {
   const [tab, setTab] = useState('buses');
   const [trips, setTrips] = useState([]);
@@ -103,6 +108,47 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
       setPaxForm({ name: '', phone: '', seatNumber: '', boardingPoint: '' });
     }
   };
+  const handleBulkImport = async (e) => {
+    e.preventDefault();
+    if (!selectedTripId || !bulkText.trim()) return;
+  
+    const parsed = bulkText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        // Supports Tab-separated (Excel copy-paste) or Comma-separated (CSV)
+        const parts = line.includes('\t') ? line.split('\t') : line.split(',');
+        return {
+          name: parts[0]?.trim() || '',
+          seatNumber: parts[1]?.trim() || '',
+          phone: parts[2]?.trim() || '',
+          boardingPoint: parts[3]?.trim() || ''
+        };
+      })
+      .filter((p) => p.name && p.seatNumber);
+  
+    if (parsed.length === 0) {
+      alert('Could not read any rows. Use format: Name, Seat, Phone, Boarding Point');
+      return;
+    }
+  
+    setBulkLoading(true);
+    const createdList = await api('/passengers/bulk', 'POST', {
+      tripId: selectedTripId,
+      passengers: parsed
+    });
+    setBulkLoading(false);
+  
+    if (Array.isArray(createdList)) {
+      setPassengers((prev) => [...prev, ...createdList]);
+      setBulkText('');
+      setShowBulk(false);
+    } else {
+      alert(createdList?.message || 'Bulk import failed');
+    }
+  };
+  
 
   const activeTrips = trips.filter((t) => t.status !== 'Completed');
   const historyTrips = trips.filter((t) => t.status === 'Completed');
@@ -452,6 +498,53 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                     Add Passenger
                   </button>
                 </form>
+                <div className="mb-6">
+               <button
+                 type="button"
+                 onClick={() => setShowBulk(!showBulk)}
+                 className="text-xs font-bold text-blue-900 hover:underline mb-2 inline-block"
+               >
+                 {showBulk ? '− Hide Bulk Paste / Excel Import' : '+ Bulk Paste Passengers (Excel / CSV)'}
+               </button>
+
+               {showBulk && (
+                 <form
+                   onSubmit={handleBulkImport}
+                   className="bg-blue-50/60 border border-blue-200 rounded-xl p-4 space-y-3"
+                 >
+                   <div className="text-xs text-slate-600">
+                     Paste rows from Excel or type one passenger per line:{' '}
+                     <span className="font-mono font-semibold text-slate-800">
+                       Name, Seat No, Phone, Boarding Point
+                     </span>
+                   </div>
+                   <textarea
+                     rows="5"
+                     required
+                     placeholder={`Rahul Sharma, L1, 9849123401, Miyapur\nPriya Nair, L2, 9849123402, KPHB\nKiran Kumar, U1, 9849123403, Gachibowli`}
+                     value={bulkText}
+                     onChange={(e) => setBulkText(e.target.value)}
+                     className="w-full p-3 border border-slate-300 rounded-lg text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                   />
+                   <div className="flex justify-end gap-2">
+                     <button
+                       type="button"
+                       onClick={() => setShowBulk(false)}
+                       className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200"
+                     >
+                       Cancel
+                     </button>
+                     <button
+                       type="submit"
+                       disabled={bulkLoading}
+                       className="bg-blue-900 hover:bg-blue-800 text-white font-semibold rounded-lg text-xs px-5 py-2"
+                     >
+                       {bulkLoading ? 'Importing...' : 'Import All Passengers'}
+                     </button>
+                   </div>
+                 </form>
+               )}
+             </div>
 
                 <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                   <table className="w-full text-left border-collapse">
