@@ -36,13 +36,45 @@ route('get', '/health', (_, res) => res.json({ status: 'ok' }));
 
 // AUTH
 route('post', '/auth/register', async (req, res) => {
-  try {
-    const { name, email, phone, password } = req.body;
-    if (await User.findOne({ email })) return res.status(400).json({ message: 'Email exists' });
-    const owner = await User.create({ name, email, phone, password: await bcrypt.hash(password, 10), role: 'owner' });
-    res.json({ token: sign(owner, owner._id), user: { id: owner._id, name, email, phone, role: 'owner', ownerId: owner._id } });
-  } catch (e) { res.status(500).json({ message: e.message }); }
-});
+    try {
+      const { name, email, phone, password, role = 'owner' } = req.body;
+      if (await User.findOne({ email })) return res.status(400).json({ message: 'Email exists' });
+  
+      if (role === 'driver') {
+        // Link driver to the primary owner account so they see the owner's trips & passengers
+        const primaryOwner = await User.findOne({ role: 'owner' }).sort({ createdAt: 1 });
+        const ownerId = primaryOwner ? primaryOwner._id : undefined;
+        const driver = await User.create({
+          name,
+          email,
+          phone,
+          password: await bcrypt.hash(password, 10),
+          role: 'driver',
+          ownerId
+        });
+        const resolvedOwnerId = ownerId || driver._id;
+        return res.json({
+          token: sign(driver, resolvedOwnerId),
+          user: { id: driver._id, name, email, phone, role: 'driver', ownerId: resolvedOwnerId }
+        });
+      }
+  
+      const owner = await User.create({
+        name,
+        email,
+        phone,
+        password: await bcrypt.hash(password, 10),
+        role: 'owner'
+      });
+      res.json({
+        token: sign(owner, owner._id),
+        user: { id: owner._id, name, email, phone, role: 'owner', ownerId: owner._id }
+      });
+    } catch (e) {
+      res.status(500).json({ message: e.message });
+    }
+  });
+  
 
 route('post', '/auth/login', async (req, res) => {
   try {
@@ -132,9 +164,10 @@ route('post', '/drivers', auth, async (req, res) => {
 // TRIPS
 const popTrip = (q) => q.populate('busId', 'busNumber busName busType totalSeats').populate('driverId', 'name phone licenseNumber');
 route('get', '/trips', auth, async (req, res) => {
-  const filter = req.user.role === 'driver' ? { driverId: req.user.id } : { ownerId: req.user.ownerId };
-  res.json(await popTrip(Trip.find(filter)).sort({ createdAt: -1 }));
-});
+    const filter = req.user.ownerId ? { ownerId: req.user.ownerId } : {};
+    res.json(await popTrip(Trip.find(filter)).sort({ createdAt: -1 }));
+  });
+  
 route('post', '/trips', auth, async (req, res) => {
     try {
       const t = await Trip.create({ ...req.body, ownerId: req.user.ownerId, isDemo: false });
@@ -184,13 +217,19 @@ route('get', '/passengers', auth, async (req, res) => {
     p.status = req.body.status;
     p.boardedAt = (req.body.status === 'Boarded' || req.body.status === 'Arrived') ? new Date() : undefined;
     p.markedByDriverId = (req.body.status === 'Boarded' || req.body.status === 'Arrived') ? req.user.id : undefined;
-    p.statusHistory.push({ status: req.body.status, changedBy: req.user.id, changedByName: req.user.name, timestamp: new Date() });
+    p.statusHistory.push({
+      status: req.body.status,
+      changedBy: req.user.id,
+      changedByName: req.user.name,
+      timestamp: new Date()
+    });
     await p.save();
     const pop = await popPax(Passenger.findById(p._id));
     io.to(`owner_${p.ownerId}`).emit('passenger_updated', pop);
     io.to(`trip_${p.tripId}`).emit('passenger_updated', pop);
     res.json(pop);
   });
+  
   
   
   const PORT = process.env.PORT || 5000;
