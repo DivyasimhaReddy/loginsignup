@@ -140,51 +140,8 @@ export default function App() {
         </div>
       </section>
 
-      <section className="max-w-5xl mx-auto px-4 py-16">
-        <div className="text-center mb-10">
-          <h2 className="text-3xl font-extrabold text-slate-950">Simple, Transparent Fleet Pricing</h2>
-          <p className="text-sm text-slate-500 mt-2">Flat ₹2,000 per bus per month. Unlimited trips, drivers, and live manifests.</p>
-        </div>
 
-        <div className="bg-blue-950 text-white rounded-3xl p-6 md:p-10 shadow-xl grid md:grid-cols-2 gap-8 items-center">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-blue-300">Calculate Your Fleet Plan</div>
-            <div className="text-3xl font-extrabold mt-2">{busCount} Buses</div>
-            <input
-              type="range"
-              min="1"
-              max="100"
-              value={busCount}
-              onChange={(e) => setBusCount(Number(e.target.value))}
-              className="w-full mt-4 accent-emerald-400 cursor-pointer"
-            />
-            <div className="flex flex-wrap gap-2 mt-4">
-              {[10, 25, 50, 100].map((preset) => (
-                <button
-                  key={preset}
-                  onClick={() => setBusCount(preset)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold ${busCount === preset ? 'bg-emerald-500 text-slate-950' : 'bg-blue-900 text-blue-200'}`}
-                >
-                  {preset} Buses (₹{(preset * 2000).toLocaleString('en-IN')}/mo)
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="bg-blue-900/70 p-6 rounded-2xl border border-blue-800">
-            <div className="text-sm text-blue-200">Estimated Monthly Subscription</div>
-            <div className="text-4xl font-extrabold text-white mt-1">₹{(busCount * 2000).toLocaleString('en-IN')}<span className="text-sm font-normal text-blue-300"> / month</span></div>
-            <ul className="mt-4 space-y-2 text-xs text-blue-100">
-              <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400" /> Live Socket.IO Owner Command Dashboard</li>
-              <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400" /> Owner ID Linked Driver Access</li>
-              <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400" /> Real-Time Arrival &amp; Boarding Sync</li>
-            </ul>
-            <button onClick={() => openAuth('register', 'owner')} className="w-full mt-6 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold py-3 rounded-xl text-sm transition">
-              Register Your Fleet Now
-            </button>
-          </div>
-        </div>
-      </section>
+      
 
       {authMode && (
         <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
