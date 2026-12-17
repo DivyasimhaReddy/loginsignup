@@ -6,14 +6,14 @@ const userSchema = new mongoose.Schema({
   phone: { type: String, required: true },
   password: { type: String, required: true },
   role: { type: String, enum: ['owner', 'driver'], required: true },
-  licenseNumber: { type: String }, // For drivers
+  licenseNumber: { type: String },
   assignedBus: { type: mongoose.Schema.Types.ObjectId, ref: 'Bus' },
   isDemoData: { type: Boolean, default: false }
 }, { timestamps: true });
 
 const busSchema = new mongoose.Schema({
-  registrationNumber: { type: String, required: true, unique: true }, // e.g., TS 09 UB 4521
-  busName: { type: String, required: true }, // e.g., Garuda Express Sleeper
+  registrationNumber: { type: String, required: true, unique: true },
+  busName: { type: String, required: true },
   busType: { type: String, enum: ['AC Sleeper', 'Non-AC Sleeper', 'AC Seater', 'Multi-Axle Volvo'], default: 'AC Sleeper' },
   totalSeats: { type: Number, required: true, default: 40 },
   status: { type: String, enum: ['Active', 'Maintenance', 'Inactive'], default: 'Active' },
@@ -22,25 +22,40 @@ const busSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 const tripSchema = new mongoose.Schema({
-  tripCode: { type: String, required: true, unique: true }, // e.g., TRP-HYD-BLR-101
+  tripCode: {
+    type: String,
+    unique: true,
+    default: () => `TRP-${Math.floor(100000 + Math.random() * 900000)}`
+  },
   source: { type: String, required: true },
   destination: { type: String, required: true },
-  departureDate: { type: String, required: true },
-  departureTime: { type: String, required: true },
-  bus: { type: mongoose.Schema.Types.ObjectId, ref: 'Bus', required: true },
-  driver: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  departureDate: { type: String, default: '' },
+  departureTime: { type: String, default: '' },
+  busDetails: { type: String, default: '' },
+  driverName: { type: String, default: '' },
+  bus: { type: mongoose.Schema.Types.ObjectId, ref: 'Bus' },
+  driver: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   status: { type: String, enum: ['Scheduled', 'Boarding', 'Departed', 'Completed'], default: 'Boarding' },
   isDemoData: { type: Boolean, default: false }
 }, { timestamps: true });
 
 const passengerSchema = new mongoose.Schema({
-  bookingId: { type: String, required: true }, // e.g., BKG-8842
+  bookingId: {
+    type: String,
+    default: () => `BKG-${Math.floor(1000 + Math.random() * 9000)}`
+  },
   name: { type: String, required: true },
-  phone: { type: String, required: true },
-  seatNumber: { type: String, required: true }, // e.g., L1, U4
-  boardingPoint: { type: String, required: true }, // e.g., Miyapur X Roads, Lakdikapul
-  trip: { type: mongoose.Schema.Types.ObjectId, ref: 'Trip', required: true },
+  phone: { type: String, default: '' },
+  seatNumber: { type: String, required: true },
+  boardingPoint: { type: String, default: '' },
+  trip: { type: mongoose.Schema.Types.ObjectId, ref: 'Trip' },
+  tripId: { type: mongoose.Schema.Types.ObjectId, ref: 'Trip' },
   boardingStatus: {
+    type: String,
+    enum: ['Pending', 'Boarded', 'Not Boarded', 'Cancelled'],
+    default: 'Pending'
+  },
+  status: {
     type: String,
     enum: ['Pending', 'Boarded', 'Not Boarded', 'Cancelled'],
     default: 'Pending'
