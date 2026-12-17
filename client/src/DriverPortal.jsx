@@ -176,8 +176,10 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                             {trip.source} - {trip.destination}
                           </h3>
 
-                          {trip.busDetails && (
-                            <p className="text-xs text-slate-500 mt-1">{trip.busDetails}</p>
+                          {(trip.busNumber || trip.busDetails) && (
+                            <p className="text-xs font-semibold text-emerald-800 mt-1">
+                              {trip.busNumber} {trip.busNumber && trip.busDetails ? '•' : ''} {trip.busDetails}
+                            </p>
                           )}
                           {trip.driverName && (
                             <p className="text-xs text-slate-500 mt-0.5">Driver: {trip.driverName}</p>
@@ -217,6 +219,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                     <p className="text-sm text-slate-500 mt-0.5">
                       {selectedTrip.departureDate}
                       {selectedTrip.departureTime ? ` at ${selectedTrip.departureTime}` : ''}
+                      {selectedTrip.busNumber ? ` • Bus: ${selectedTrip.busNumber}` : ''}
                       {selectedTrip.busDetails ? ` • ${selectedTrip.busDetails}` : ''}
                       {selectedTrip.driverName ? ` • Driver: ${selectedTrip.driverName}` : ''}
                     </p>
@@ -230,7 +233,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                 <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
                         <th className="py-3 px-4">Seat</th>
                         <th className="py-3 px-4">Passenger</th>
                         <th className="py-3 px-4">Phone</th>
@@ -321,6 +324,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                           <p className="text-xs text-slate-500">
                             {trip.departureDate}
                             {trip.departureTime ? ` • ${trip.departureTime}` : ''}
+                            {trip.busNumber ? ` • Bus: ${trip.busNumber}` : ''}
                           </p>
                         </div>
                         <span className="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-700">

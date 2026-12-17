@@ -36,6 +36,13 @@ const tripSchema = new mongoose.Schema({
   destination: { type: String, required: true },
   departureDate: { type: String, default: '' },
   departureTime: { type: String, default: '' },
+  busNumber: {
+    type: String,
+    required: true,
+    uppercase: true,
+    trim: true,
+    set: (v) => (v ? v.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() : '')
+  },
   busDetails: { type: String, default: '' },
   driverName: { type: String, default: '' },
   status: { type: String, enum: ['Scheduled', 'Boarding', 'Departed', 'Completed'], default: 'Boarding' },
@@ -75,3 +82,4 @@ module.exports = {
   Trip: mongoose.model('Trip', tripSchema),
   Passenger: mongoose.model('Passenger', passengerSchema)
 };
+

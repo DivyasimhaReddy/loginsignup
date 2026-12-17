@@ -13,6 +13,7 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
     destination: '',
     departureDate: '',
     departureTime: '',
+    busNumber: '',
     busDetails: '',
     driverName: ''
   });
@@ -63,8 +64,7 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
 
   const handleCreateTrip = async (e) => {
     e.preventDefault();
-    if (!tripForm.source || !tripForm.destination || !tripForm.departureDate) return;
-  
+    if (!tripForm.source || !tripForm.destination || !tripForm.departureDate || !tripForm.busNumber) return;
 
     const res = await api('/trips', 'POST', {
       ...tripForm,
@@ -78,6 +78,7 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
         destination: '',
         departureDate: '',
         departureTime: '',
+        busNumber: '',
         busDetails: '',
         driverName: ''
       });
@@ -182,7 +183,7 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
               <div className="max-w-2xl">
                 <h2 className="text-2xl font-bold text-slate-900 mb-1">Create New Trip</h2>
                 <p className="text-sm text-slate-500 mb-6">
-                  Enter route details. Created trips will appear under Buses.
+                  Enter route and bus details. Created trips will appear under Buses.
                 </p>
 
                 <form
@@ -231,7 +232,6 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                         className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                       />
                     </div>
-
                     <div>
                       <label className="block text-xs font-semibold text-slate-600 mb-1">
                         Departure Time
@@ -245,14 +245,32 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
                       <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        Bus / Coach Details (Optional)
+                        Bus Number *
                       </label>
                       <input
                         type="text"
-                        placeholder="e.g., AC Sleeper - Night Service"
+                        required
+                        placeholder="e.g., AP04AP2690"
+                        value={tripForm.busNumber}
+                        onChange={(e) =>
+                          setTripForm({
+                            ...tripForm,
+                            busNumber: e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
+                          })
+                        }
+                        className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm uppercase font-semibold tracking-wider focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        Coach Details (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g., AC Sleeper"
                         value={tripForm.busDetails}
                         onChange={(e) => setTripForm({ ...tripForm, busDetails: e.target.value })}
                         className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
@@ -260,7 +278,7 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      Driver Name (Optional)
+                        Driver Name (Optional)
                       </label>
                       <input
                         type="text"
@@ -338,8 +356,10 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                             {trip.source} - {trip.destination}
                           </h3>
 
-                          {trip.busDetails && (
-                            <p className="text-xs text-slate-500 mt-1">{trip.busDetails}</p>
+                          {(trip.busNumber || trip.busDetails) && (
+                            <p className="text-xs font-semibold text-blue-900 mt-1">
+                              {trip.busNumber} {trip.busNumber && trip.busDetails ? '•' : ''} {trip.busDetails}
+                            </p>
                           )}
                           {trip.driverName && (
                             <p className="text-xs text-slate-500 mt-0.5">Driver: {trip.driverName}</p>
@@ -379,6 +399,7 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                     <p className="text-sm text-slate-500 mt-0.5">
                       {selectedTrip.departureDate}
                       {selectedTrip.departureTime ? ` at ${selectedTrip.departureTime}` : ''}
+                      {selectedTrip.busNumber ? ` • Bus: ${selectedTrip.busNumber}` : ''}
                       {selectedTrip.busDetails ? ` • ${selectedTrip.busDetails}` : ''}
                       {selectedTrip.driverName ? ` • Driver: ${selectedTrip.driverName}` : ''}
                     </p>
@@ -435,7 +456,7 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                 <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
                         <th className="py-3 px-4">Seat</th>
                         <th className="py-3 px-4">Passenger</th>
                         <th className="py-3 px-4">Phone</th>
@@ -502,6 +523,7 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                           <p className="text-xs text-slate-500">
                             {trip.departureDate}
                             {trip.departureTime ? ` • ${trip.departureTime}` : ''}
+                            {trip.busNumber ? ` • Bus: ${trip.busNumber}` : ''}
                           </p>
                         </div>
                         <span className="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-700">
