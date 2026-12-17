@@ -90,11 +90,37 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
   const handleAddPassenger = async (e) => {
     e.preventDefault();
     if (!selectedTripId || !paxForm.name || !paxForm.seatNumber) return;
-
+  
     const created = await api('/passengers', 'POST', {
       ...paxForm,
       tripId: selectedTripId
     });
+  
+    if (created && created._id) {
+      setPassengers((prev) => [...prev, created]);
+      setPaxForm({
+        name: '',
+        phone: '',
+        seatNumber: '',
+        boardingPoint: '',
+        droppingPoint: '',
+        fare: '',
+        status: 'Booked'
+      });
+    }
+  };
+  
+  const handleStatusChange = async (passengerId, newStatus) => {
+    const updated = await api(`/passengers/${passengerId}/status`, 'PUT', {
+      status: newStatus
+    });
+    if (updated && updated._id) {
+      setPassengers((prev) =>
+        prev.map((p) => (p._id === updated._id ? updated : p))
+      );
+    }
+  };
+  
 
     if (created && created._id) {
       setPassengers([...passengers, created]);
@@ -110,11 +136,12 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
   );
 
   const badge = (st) => {
-    if (st === 'Boarded') return 'bg-emerald-100 text-emerald-800';
-    if (st === 'Not Boarded') return 'bg-red-100 text-red-800';
+    if (st === 'Arrived' || st === 'Boarded') return 'bg-emerald-100 text-emerald-800';
+    if (st === 'Not Arrived' || st === 'Not Boarded') return 'bg-red-100 text-red-800';
     if (st === 'Cancelled') return 'bg-slate-200 text-slate-600';
     return 'bg-amber-100 text-amber-800';
   };
+
 
   const navItems = [
     { id: 'trips', label: 'Trips', icon: Route },
@@ -449,32 +476,52 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                         </tr>
                       ) : (
                         selectedTripPassengers.map((p) => (
-                          <tr key={p._id} className="hover:bg-slate-50">
-                            <td className="py-3 px-4 font-bold text-slate-800">{p.seatNumber}</td>
-                            <td className="py-3 px-4 font-medium text-slate-900">{p.name}</td>
-                            <td className="py-3 px-4 text-slate-600">{p.phone || '-'}</td>
-                            <td className="py-3 px-4 text-slate-600">{p.boardingPoint || '-'}</td>
-                            <td className="py-3 px-4">
-                              <span
-                                className={`px-2.5 py-1 rounded-full text-xs font-semibold ${badge(
-                                  p.status
-                                )}`}
-                              >
-                                {p.status || 'Pending'}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 text-xs text-slate-500">
-                              {p.boardedAt ? new Date(p.boardedAt).toLocaleTimeString() : '-'}
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+                            <tr key={p._id} className="hover:bg-slate-50">
+                              <td className="py-3 px-4 font-bold text-slate-800">{p.seatNumber}</td>
+                              <td className="py-3 px-4 font-medium text-slate-900">{p.name}</td>
+                              <td className="py-3 px-4 text-slate-600">{p.phone || '-'}</td>
+                              <td className="py-3 px-4 text-slate-600">{p.boardingPoint || '-'}</td>
+                              <td className="py-3 px-4">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${badge(p.status)}`}>
+                                    {p.status || 'Pending'}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStatusChange(p._id, 'Arrived')}
+                                    className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition ${
+                                      p.status === 'Arrived'
+                                        ? 'bg-emerald-600 text-white border-emerald-600'
+                                        : 'bg-white text-emerald-700 border-emerald-300 hover:bg-emerald-50'
+                                    }`}
+                                  >
+                                    Arrive
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStatusChange(p._id, 'Not Arrived')}
+                                    className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition ${
+                                      p.status === 'Not Arrived'
+                                        ? 'bg-red-600 text-white border-red-600'
+                                        : 'bg-white text-red-700 border-red-300 hover:bg-red-50'
+                                    }`}
+                                  >
+                                    Not Arrived
+                                  </button>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 text-xs text-slate-500">
+                                {p.boardedAt ? new Date(p.boardedAt).toLocaleTimeString() : '-'}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              </div>
-            )}
-
+              )}
+  
             {tab === 'history' && (
               <div>
                 <h2 className="text-2xl font-bold text-slate-900 mb-1">Trip History</h2>
@@ -515,3 +562,4 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
     </div>
   );
 }
+

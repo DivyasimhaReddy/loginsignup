@@ -182,8 +182,8 @@ route('get', '/passengers', auth, async (req, res) => {
     const p = await Passenger.findById(req.params.id);
     if (!p) return res.status(404).json({ message: 'Not found' });
     p.status = req.body.status;
-    p.boardedAt = req.body.status === 'Boarded' ? new Date() : undefined;
-    p.markedByDriverId = req.body.status === 'Boarded' ? req.user.id : undefined;
+    p.boardedAt = (req.body.status === 'Boarded' || req.body.status === 'Arrived') ? new Date() : undefined;
+    p.markedByDriverId = (req.body.status === 'Boarded' || req.body.status === 'Arrived') ? req.user.id : undefined;
     p.statusHistory.push({ status: req.body.status, changedBy: req.user.id, changedByName: req.user.name, timestamp: new Date() });
     await p.save();
     const pop = await popPax(Passenger.findById(p._id));
@@ -191,6 +191,7 @@ route('get', '/passengers', auth, async (req, res) => {
     io.to(`trip_${p.tripId}`).emit('passenger_updated', pop);
     res.json(pop);
   });
+  
   
   const PORT = process.env.PORT || 5000;
   server.listen(PORT, () => console.log(`BusSync Server running on port ${PORT}`));

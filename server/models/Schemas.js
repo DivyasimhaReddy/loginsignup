@@ -54,7 +54,7 @@ const passengerSchema = new mongoose.Schema({
   boardingPoint: { type: String, default: '' },
   status: {
     type: String,
-    enum: ['Pending', 'Boarded', 'Not Boarded', 'Cancelled'],
+    enum: ['Pending', 'Boarded', 'Not Boarded', 'Arrived', 'Not Arrived', 'Cancelled'],
     default: 'Pending'
   },
   boardedAt: { type: Date },
