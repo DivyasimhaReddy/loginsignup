@@ -22,22 +22,24 @@ const busSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 const tripSchema = new mongoose.Schema({
-  tripCode: {
-    type: String,
-    unique: true,
-    default: () => `TRP-${Math.floor(100000 + Math.random() * 900000)}`
-  },
-  source: { type: String, required: true },
-  destination: { type: String, required: true },
-  departureDate: { type: String, default: '' },
-  departureTime: { type: String, default: '' },
-  busDetails: { type: String, default: '' },
-  driverName: { type: String, default: '' },
-  bus: { type: mongoose.Schema.Types.ObjectId, ref: 'Bus' },
-  driver: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-  status: { type: String, enum: ['Scheduled', 'Boarding', 'Departed', 'Completed'], default: 'Boarding' },
-  isDemoData: { type: Boolean, default: false }
-}, { timestamps: true });
+    tripCode: {
+      type: String,
+      unique: true,
+      default: () => `TRP-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`
+    },
+    ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    busId: { type: mongoose.Schema.Types.ObjectId, ref: 'Bus' },
+    driverId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    source: { type: String, required: true },
+    destination: { type: String, required: true },
+    departureDate: { type: String, default: '' },
+    departureTime: { type: String, default: '' },
+    busDetails: { type: String, default: '' },
+    driverName: { type: String, default: '' },
+    status: { type: String, enum: ['Scheduled', 'Boarding', 'Departed', 'Completed'], default: 'Boarding' },
+    isDemo: { type: Boolean, default: false }
+  }, { timestamps: true });
+  
 
 const passengerSchema = new mongoose.Schema({
   bookingId: {

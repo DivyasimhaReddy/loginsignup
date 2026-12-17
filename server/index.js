@@ -136,9 +136,14 @@ route('get', '/trips', auth, async (req, res) => {
   res.json(await popTrip(Trip.find(filter)).sort({ createdAt: -1 }));
 });
 route('post', '/trips', auth, async (req, res) => {
-  const t = await Trip.create({ ...req.body, ownerId: req.user.ownerId, isDemo: false });
-  res.json(await popTrip(Trip.findById(t._id)));
-});
+    try {
+      const t = await Trip.create({ ...req.body, ownerId: req.user.ownerId, isDemo: false });
+      res.json(await popTrip(Trip.findById(t._id)));
+    } catch (e) {
+      res.status(400).json({ message: e.message });
+    }
+  });
+  
 route('put', '/trips/:id/status', auth, async (req, res) => {
   const t = await popTrip(Trip.findByIdAndUpdate(req.params.id, { status: req.body.status }, { new: true }));
   io.to(`owner_${t.ownerId}`).emit('trip_updated', t);
