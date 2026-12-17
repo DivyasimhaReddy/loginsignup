@@ -76,15 +76,28 @@ route('post', '/auth/register', async (req, res) => {
   });
   
 
-route('post', '/auth/login', async (req, res) => {
-  try {
-    const user = await User.findOne({ email: req.body.email });
-    if (!user || !(await bcrypt.compare(req.body.password, user.password))) return res.status(400).json({ message: 'Invalid credentials' });
-    const ownerId = user.role === 'owner' ? user._id : user.ownerId;
-    res.json({ token: sign(user, ownerId), user: { id: user._id, name: user.name, email: user.email, phone: user.phone, role: user.role, ownerId } });
-  } catch (e) { res.status(500).json({ message: e.message }); }
-});
-
+  route('post', '/auth/login', async (req, res) => {
+    try {
+      const { email, password, role } = req.body;
+      const user = await User.findOne({ email });
+      if (!user || !(await bcrypt.compare(password, user.password))) {
+        return res.status(400).json({ message: 'Invalid email or password' });
+      }
+      if (role && user.role !== role) {
+        return res.status(403).json({
+          message: `This account is registered as a ${user.role.toUpperCase()}. Please use the ${user.role.toUpperCase()} login tab.`
+        });
+      }
+      const ownerId = user.role === 'owner' ? user._id : user.ownerId;
+      res.json({
+        token: sign(user, ownerId),
+        user: { id: user._id, name: user.name, email: user.email, phone: user.phone, role: user.role, ownerId }
+      });
+    } catch (e) {
+      res.status(500).json({ message: e.message });
+    }
+  });
+  
 // 1-CLICK DEMO SEEDER
 route('post', '/demo/seed', async (req, res) => {
   try {

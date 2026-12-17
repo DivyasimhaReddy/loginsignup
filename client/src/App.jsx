@@ -61,10 +61,11 @@ export default function App() {
     e.preventDefault();
     setError('');
     const endpoint = authMode === 'register' ? '/auth/register' : '/auth/login';
-    const payload = authMode === 'register' ? { ...form, role: authRole } : form;
+    const payload = { ...form, role: authRole };
     const data = await api(endpoint, 'POST', payload);
     handleSession(data);
   };
+
 
   const logout = () => {
     localStorage.removeItem('bussync_token');
