@@ -78,6 +78,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
     return 'bg-amber-100 text-amber-800';
   };
 
+
   const navItems = [
     { id: 'buses', label: 'Buses', icon: Bus },
     { id: 'history', label: 'Trip History', icon: History }
@@ -311,28 +312,54 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                     No completed trips in history yet.
                   </div>
                 ) : (
-                  <div className="space-y-3">
-                    {historyTrips.map((trip) => (
-                      <div
-                        key={trip._id}
-                        className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between"
-                      >
-                        <div>
-                          <h3 className="font-bold text-slate-900">
-                            {trip.source} - {trip.destination}
-                          </h3>
-                          <p className="text-xs text-slate-500">
-                            {trip.departureDate}
-                            {trip.departureTime ? ` • ${trip.departureTime}` : ''}
-                            {trip.busNumber ? ` • Bus: ${trip.busNumber}` : ''}
-                          </p>
+                    <div className="space-y-3">
+                    {historyTrips.map((trip) => {
+                      const tripPax = passengers.filter(
+                        (p) => (p.tripId?._id || p.tripId) === trip._id
+                      );
+                      const arrivedCount = tripPax.filter(
+                        (p) => p.status === 'Arrived' || p.status === 'Boarded'
+                      ).length;
+                      const notArrivedCount = tripPax.filter(
+                        (p) => p.status !== 'Arrived' && p.status !== 'Boarded'
+                      ).length;
+
+                      return (
+                        <div
+                          key={trip._id}
+                          className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                        >
+                          <div>
+                            <h3 className="font-bold text-slate-900">
+                              {trip.source} - {trip.destination}
+                            </h3>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {trip.departureDate}
+                              {trip.departureTime ? ` • ${trip.departureTime}` : ''}
+                              {trip.busNumber ? ` • Bus: ${trip.busNumber}` : ''}
+                              {trip.driverName ? ` • Driver: ${trip.driverName}` : ''}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            <span className="px-3 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">
+                              Total: {tripPax.length}
+                            </span>
+                            <span className="px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700">
+                              Arrived: {arrivedCount}
+                            </span>
+                            <span className="px-3 py-1 rounded-lg text-xs font-semibold bg-red-50 text-red-700">
+                              Not Arrived: {notArrivedCount}
+                            </span>
+                            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700">
+                              Completed
+                            </span>
+                          </div>
                         </div>
-                        <span className="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-700">
-                          Completed
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
+
                 )}
               </div>
             )}
