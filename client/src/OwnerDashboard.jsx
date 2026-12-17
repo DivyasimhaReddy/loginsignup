@@ -102,17 +102,6 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
     }
   };
 
-  const handleStatusChange = async (passengerId, newStatus) => {
-    const updated = await api(`/passengers/${passengerId}/status`, 'PUT', {
-      status: newStatus
-    });
-    if (updated && updated._id) {
-      setPassengers((prev) =>
-        prev.map((p) => (p._id === updated._id ? updated : p))
-      );
-    }
-  };
-
   const activeTrips = trips.filter((t) => t.status !== 'Completed');
   const historyTrips = trips.filter((t) => t.status === 'Completed');
   const selectedTrip = trips.find((t) => t._id === selectedTripId);
@@ -145,7 +134,9 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
             </div>
             <div>
               <h1 className="font-bold text-lg leading-tight">BusSync</h1>
-              <p className="text-xs text-blue-300">{user?.name || 'Owner Portal'}</p>
+              <p className="text-xs text-blue-300 font-semibold">
+                {user?.name} {user?.ownerCode ? `• ID: ${user.ownerCode}` : ''}
+              </p>
             </div>
           </div>
 
@@ -262,240 +253,216 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                         value={tripForm.busDetails}
                         onChange={(e) => setTripForm({ ...tripForm, busDetails: e.target.value })}
                         className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                        />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-600 mb-1">
-                            Driver Name (Optional)
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="e.g., Ramesh"
-                            value={tripForm.driverName}
-                            onChange={(e) => setTripForm({ ...tripForm, driverName: e.target.value })}
-                            className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                          />
-                        </div>
-                      </div>
-    
-                      <button
-                        type="submit"
-                        className="w-full bg-blue-900 hover:bg-blue-800 text-white font-semibold py-2.5 rounded-lg text-sm flex items-center justify-center gap-2 transition"
-                      >
-                        <Plus className="w-4 h-4" />
-                        Create Trip
-                      </button>
-                    </form>
-                  </div>
-                )}
-    
-                {tab === 'buses' && !selectedTrip && (
-                  <div>
-                    <div className="flex items-center justify-between mb-6">
-                      <div>
-                        <h2 className="text-2xl font-bold text-slate-900">Buses &amp; Active Routes</h2>
-                        <p className="text-sm text-slate-500">
-                          Click any route card to view and manage its passengers
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => setTab('trips')}
-                        className="bg-blue-900 hover:bg-blue-800 text-white text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-2"
-                      >
-                        <Plus className="w-4 h-4" />
-                        New Trip
-                      </button>
+                      />
                     </div>
-    
-                    {activeTrips.length === 0 ? (
-                      <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
-                        <p className="text-slate-500 text-sm mb-4">No active trips yet.</p>
-                        <button
-                          onClick={() => setTab('trips')}
-                          className="bg-blue-900 text-white text-sm font-medium px-4 py-2 rounded-lg"
-                        >
-                          Create Your First Trip
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {activeTrips.map((trip) => {
-                          const tripPax = passengers.filter(
-                            (p) => (p.tripId?._id || p.tripId) === trip._id
-                          );
-                          const arrivedCount = tripPax.filter((p) => isArrived(p.status)).length;
-    
-                          return (
-                            <div
-                              key={trip._id}
-                              onClick={() => setSelectedTripId(trip._id)}
-                              className="bg-white border border-slate-200 hover:border-blue-500 rounded-xl p-5 shadow-sm cursor-pointer transition"
-                            >
-                              <div className="flex items-center justify-between mb-3">
-                                <span className="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">
-                                  {trip.status || 'Active'}
-                                </span>
-                                <span className="text-xs text-slate-400">
-                                  {trip.departureDate} {trip.departureTime ? `• ${trip.departureTime}` : ''}
-                                </span>
-                              </div>
-    
-                              <h3 className="text-lg font-bold text-slate-900">
-                                {trip.source} - {trip.destination}
-                              </h3>
-    
-                              {trip.busDetails && (
-                                <p className="text-xs text-slate-500 mt-1">{trip.busDetails}</p>
-                              )}
-                              {trip.driverName && (
-                                <p className="text-xs text-slate-500 mt-0.5">Driver: {trip.driverName}</p>
-                              )}
-    
-                              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                                <span className="text-slate-600 font-medium">
-                                  Passengers: {tripPax.length}
-                                </span>
-                                <span className="text-emerald-700 font-semibold">
-                                  Arrived: {arrivedCount} / {tripPax.length}
-                                </span>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Driver Name (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g., Ramesh"
+                        value={tripForm.driverName}
+                        onChange={(e) => setTripForm({ ...tripForm, driverName: e.target.value })}
+                        className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      />
+                    </div>
                   </div>
-                )}
-    
-                {tab === 'buses' && selectedTrip && (
+
+                  <button
+                    type="submit"
+                    className="w-full bg-blue-900 hover:bg-blue-800 text-white font-semibold py-2.5 rounded-lg text-sm flex items-center justify-center gap-2 transition"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Create Trip
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {tab === 'buses' && !selectedTrip && (
+              <div>
+                <div className="flex items-center justify-between mb-6">
                   <div>
+                    <h2 className="text-2xl font-bold text-slate-900">Buses &amp; Active Routes</h2>
+                    <p className="text-sm text-slate-500">
+                      Click any route card to view and manage its passengers
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setTab('trips')}
+                    className="bg-blue-900 hover:bg-blue-800 text-white text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-2"
+                  >
+                    <Plus className="w-4 h-4" />
+                    New Trip
+                  </button>
+                </div>
+
+                {activeTrips.length === 0 ? (
+                  <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
+                    <p className="text-slate-500 text-sm mb-4">No active trips yet.</p>
                     <button
-                      onClick={() => setSelectedTripId(null)}
-                      className="flex items-center gap-2 text-sm text-slate-600 hover:text-blue-700 font-medium mb-4"
+                      onClick={() => setTab('trips')}
+                      className="bg-blue-900 text-white text-sm font-medium px-4 py-2 rounded-lg"
                     >
-                      <ArrowLeft className="w-4 h-4" />
-                      Back to All Buses
+                      Create Your First Trip
                     </button>
-    
-                    <div className="bg-white border border-slate-200 rounded-xl p-5 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                      <div>
-                        <h2 className="text-2xl font-bold text-slate-900">
-                          {selectedTrip.source} - {selectedTrip.destination}
-                        </h2>
-                        <p className="text-sm text-slate-500 mt-0.5">
-                          {selectedTrip.departureDate}
-                          {selectedTrip.departureTime ? ` at ${selectedTrip.departureTime}` : ''}
-                          {selectedTrip.busDetails ? ` • ${selectedTrip.busDetails}` : ''}
-                          {selectedTrip.driverName ? ` • Driver: ${selectedTrip.driverName}` : ''}
-                        </p>
-                      </div>
-                      <span className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-bold">
-                        Arrived: {selectedTripPassengers.filter((p) => isArrived(p.status)).length} /{' '}
-                        {selectedTripPassengers.length}
-                      </span>
-                    </div>
-    
-                    <form
-                      onSubmit={handleAddPassenger}
-                      className="bg-white border border-slate-200 rounded-xl p-4 mb-6 grid grid-cols-1 md:grid-cols-5 gap-3"
-                    >
-                      <input
-                        type="text"
-                        required
-                        placeholder="Passenger Name *"
-                        value={paxForm.name}
-                        onChange={(e) => setPaxForm({ ...paxForm, name: e.target.value })}
-                        className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                      />
-                      <input
-                        type="text"
-                        required
-                        placeholder="Seat No (e.g., L1) *"
-                        value={paxForm.seatNumber}
-                        onChange={(e) => setPaxForm({ ...paxForm, seatNumber: e.target.value })}
-                        className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Phone Number"
-                        value={paxForm.phone}
-                        onChange={(e) => setPaxForm({ ...paxForm, phone: e.target.value })}
-                        className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Boarding Point"
-                        value={paxForm.boardingPoint}
-                        onChange={(e) => setPaxForm({ ...paxForm, boardingPoint: e.target.value })}
-                        className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                      />
-                      <button
-                        type="submit"
-                        className="bg-blue-900 hover:bg-blue-800 text-white font-semibold rounded-lg text-sm px-4 py-2 flex items-center justify-center gap-1.5"
-                      >
-                        <UserPlus className="w-4 h-4" />
-                        Add Passenger
-                      </button>
-                    </form>
-    
-                    <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
-                            <th className="py-3 px-4">Seat</th>
-                            <th className="py-3 px-4">Passenger</th>
-                            <th className="py-3 px-4">Phone</th>
-                            <th className="py-3 px-4">Boarding Point</th>
-                            <th className="py-3 px-4">Status</th>
-                            <th className="py-3 px-4">Time</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 text-sm">
-                          {selectedTripPassengers.length === 0 ? (
-                            <tr>
-                              <td colSpan="6" className="py-8 text-center text-slate-400">
-                                No passengers added to this bus yet.
-                              </td>
-                            </tr>
-                          ) : (
-                            selectedTripPassengers.map((p) => (
-                              <tr key={p._id} className="hover:bg-slate-50">
-                                <td className="py-3 px-4 font-bold text-slate-800">{p.seatNumber}</td>
-                                <td className="py-3 px-4 font-medium text-slate-900">{p.name}</td>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {activeTrips.map((trip) => {
+                      const tripPax = passengers.filter(
+                        (p) => (p.tripId?._id || p.tripId) === trip._id
+                      );
+                      const arrivedCount = tripPax.filter((p) => isArrived(p.status)).length;
+
+                      return (
+                        <div
+                          key={trip._id}
+                          onClick={() => setSelectedTripId(trip._id)}
+                          className="bg-white border border-slate-200 hover:border-blue-500 rounded-xl p-5 shadow-sm cursor-pointer transition"
+                        >
+                          <div className="flex items-center justify-between mb-3">
+                            <span className="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">
+                              {trip.status || 'Active'}
+                            </span>
+                            <span className="text-xs text-slate-400">
+                              {trip.departureDate} {trip.departureTime ? `• ${trip.departureTime}` : ''}
+                            </span>
+                          </div>
+
+                          <h3 className="text-lg font-bold text-slate-900">
+                            {trip.source} - {trip.destination}
+                          </h3>
+
+                          {trip.busDetails && (
+                            <p className="text-xs text-slate-500 mt-1">{trip.busDetails}</p>
+                          )}
+                          {trip.driverName && (
+                            <p className="text-xs text-slate-500 mt-0.5">Driver: {trip.driverName}</p>
+                          )}
+
+                          <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                            <span className="text-slate-600 font-medium">
+                              Passengers: {tripPax.length}
+                            </span>
+                            <span className="text-emerald-700 font-semibold">
+                              Arrived: {arrivedCount} / {tripPax.length}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {tab === 'buses' && selectedTrip && (
+              <div>
+                <button
+                  onClick={() => setSelectedTripId(null)}
+                  className="flex items-center gap-2 text-sm text-slate-600 hover:text-blue-700 font-medium mb-4"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  Back to All Buses
+                </button>
+
+                <div className="bg-white border border-slate-200 rounded-xl p-5 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900">
+                      {selectedTrip.source} - {selectedTrip.destination}
+                    </h2>
+                    <p className="text-sm text-slate-500 mt-0.5">
+                      {selectedTrip.departureDate}
+                      {selectedTrip.departureTime ? ` at ${selectedTrip.departureTime}` : ''}
+                      {selectedTrip.busDetails ? ` • ${selectedTrip.busDetails}` : ''}
+                      {selectedTrip.driverName ? ` • Driver: ${selectedTrip.driverName}` : ''}
+                    </p>
+                  </div>
+                  <span className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-bold">
+                    Arrived: {selectedTripPassengers.filter((p) => isArrived(p.status)).length} /{' '}
+                    {selectedTripPassengers.length}
+                  </span>
+                </div>
+
+                <form
+                  onSubmit={handleAddPassenger}
+                  className="bg-white border border-slate-200 rounded-xl p-4 mb-6 grid grid-cols-1 md:grid-cols-5 gap-3"
+                >
+                  <input
+                    type="text"
+                    required
+                    placeholder="Passenger Name *"
+                    value={paxForm.name}
+                    onChange={(e) => setPaxForm({ ...paxForm, name: e.target.value })}
+                    className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Seat No (e.g., L1) *"
+                    value={paxForm.seatNumber}
+                    onChange={(e) => setPaxForm({ ...paxForm, seatNumber: e.target.value })}
+                    className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Phone Number"
+                    value={paxForm.phone}
+                    onChange={(e) => setPaxForm({ ...paxForm, phone: e.target.value })}
+                    className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Boarding Point"
+                    value={paxForm.boardingPoint}
+                    onChange={(e) => setPaxForm({ ...paxForm, boardingPoint: e.target.value })}
+                    className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="bg-blue-900 hover:bg-blue-800 text-white font-semibold rounded-lg text-sm px-4 py-2 flex items-center justify-center gap-1.5"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    Add Passenger
+                  </button>
+                </form>
+
+                <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                        <th className="py-3 px-4">Seat</th>
+                        <th className="py-3 px-4">Passenger</th>
+                        <th className="py-3 px-4">Phone</th>
+                        <th className="py-3 px-4">Boarding Point</th>
+                        <th className="py-3 px-4">Live Status</th>
+                        <th className="py-3 px-4">Time</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-sm">
+                      {selectedTripPassengers.length === 0 ? (
+                        <tr>
+                          <td colSpan="6" className="py-8 text-center text-slate-400">
+                            No passengers added to this bus yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        selectedTripPassengers.map((p) => (
+                          <tr key={p._id} className="hover:bg-slate-50">
+                            <td className="py-3 px-4 font-bold text-slate-800">{p.seatNumber}</td>
+                            <td className="py-3 px-4 font-medium text-slate-900">{p.name}</td>
                             <td className="py-3 px-4 text-slate-600">{p.phone || '-'}</td>
                             <td className="py-3 px-4 text-slate-600">{p.boardingPoint || '-'}</td>
                             <td className="py-3 px-4">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span
-                                  className={`px-2.5 py-1 rounded-full text-xs font-semibold ${badge(
-                                    p.status
-                                  )}`}
-                                >
-                                  {p.status || 'Pending'}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleStatusChange(p._id, 'Arrived')}
-                                  className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition ${
-                                    p.status === 'Arrived'
-                                      ? 'bg-emerald-600 text-white border-emerald-600'
-                                      : 'bg-white text-emerald-700 border-emerald-300 hover:bg-emerald-50'
-                                  }`}
-                                >
-                                  Arrive
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleStatusChange(p._id, 'Not Arrived')}
-                                  className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition ${
-                                    p.status === 'Not Arrived'
-                                      ? 'bg-red-600 text-white border-red-600'
-                                      : 'bg-white text-red-700 border-red-300 hover:bg-red-50'
-                                  }`}
-                                >
-                                  Not Arrived
-                                </button>
-                              </div>
+                              <span
+                                className={`px-2.5 py-1 rounded-full text-xs font-semibold ${badge(
+                                  p.status
+                                )}`}
+                              >
+                                {p.status || 'Pending'}
+                              </span>
                             </td>
                             <td className="py-3 px-4 text-xs text-slate-500">
                               {p.boardedAt ? new Date(p.boardedAt).toLocaleTimeString() : '-'}

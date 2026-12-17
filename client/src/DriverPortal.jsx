@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Bus, History, LogOut, ArrowLeft } from 'lucide-react';
 
 export default function DriverPortal({ user, socket, api, onLogout }) {
-  const [tab, setTab] = useState('buses'); // 'buses' | 'history'
+  const [tab, setTab] = useState('buses');
   const [trips, setTrips] = useState([]);
   const [passengers, setPassengers] = useState([]);
   const [selectedTripId, setSelectedTripId] = useState(null);
@@ -85,7 +85,6 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row">
-      {/* Sidebar: Only Buses & Trip History */}
       <aside className="w-full md:w-64 bg-emerald-950 text-white flex flex-col justify-between shrink-0">
         <div>
           <div className="p-5 border-b border-emerald-900 flex items-center gap-3">
@@ -94,7 +93,9 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
             </div>
             <div>
               <h1 className="font-bold text-lg leading-tight">BusSync Driver</h1>
-              <p className="text-xs text-emerald-300">{user?.name || 'Driver Portal'}</p>
+              <p className="text-xs text-emerald-300 font-semibold">
+                {user?.name} {user?.ownerCode ? `• ID: ${user.ownerCode}` : ''}
+              </p>
             </div>
           </div>
 
@@ -130,13 +131,11 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
         </div>
       </aside>
 
-      {/* Main Content */}
       <main className="flex-1 p-6 md:p-8 max-w-6xl mx-auto w-full">
         {loading ? (
           <div className="text-slate-500 text-sm">Loading assigned buses...</div>
         ) : (
           <>
-            {/* 1. BUSES TAB: Route Cards (No Create Trip button) */}
             {tab === 'buses' && !selectedTrip && (
               <div>
                 <div className="mb-6">
@@ -148,7 +147,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
 
                 {activeTrips.length === 0 ? (
                   <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-slate-500 text-sm">
-                    No active trips assigned right now.
+                    No active trips found for Owner ID {user?.ownerCode}.
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -200,7 +199,6 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
               </div>
             )}
 
-            {/* 2. INSIDE SPECIFIC BUS: Passenger List with Arrive / Not Arrived ONLY (No Add Passenger form) */}
             {tab === 'buses' && selectedTrip && (
               <div>
                 <button
@@ -232,7 +230,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                 <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                   <table className="w-full text-left border-collapse">
                     <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                      <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
                         <th className="py-3 px-4">Seat</th>
                         <th className="py-3 px-4">Passenger</th>
                         <th className="py-3 px-4">Phone</th>

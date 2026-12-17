@@ -15,7 +15,7 @@ export default function App() {
   const [socket, setSocket] = useState(null);
   const [authMode, setAuthMode] = useState(null); // 'login' | 'register' | null
   const [authRole, setAuthRole] = useState('owner'); // 'owner' | 'driver'
-  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
+  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', ownerCode: '' });
   const [busCount, setBusCount] = useState(25);
   const [error, setError] = useState('');
 
@@ -61,11 +61,9 @@ export default function App() {
     e.preventDefault();
     setError('');
     const endpoint = authMode === 'register' ? '/auth/register' : '/auth/login';
-    const payload = { ...form, role: authRole };
-    const data = await api(endpoint, 'POST', payload);
+    const data = await api(endpoint, 'POST', { ...form, role: authRole });
     handleSession(data);
   };
-
 
   const logout = () => {
     localStorage.removeItem('bussync_token');
@@ -82,7 +80,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-white text-slate-900">
-      {/* Navbar */}
       <nav className="border-b border-slate-100 sticky top-0 bg-white/95 backdrop-blur z-30">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -96,7 +93,6 @@ export default function App() {
         </div>
       </nav>
 
-      {/* Hero Section */}
       <section className="max-w-6xl mx-auto px-4 pt-14 pb-16 text-center">
         <span className="inline-flex items-center gap-1.5 bg-blue-50 text-blue-900 text-xs font-extrabold px-3.5 py-1.5 rounded-full mb-5">
           <Sparkles className="w-3.5 h-3.5" /> Built for Private Bus Operators Across India
@@ -105,10 +101,9 @@ export default function App() {
           Manage Every Passenger. Monitor Every Bus. From One Dashboard.
         </h1>
         <p className="text-base md:text-lg text-slate-600 max-w-2xl mx-auto mt-5">
-          Replace messy paper charts with instant digital boarding. Drivers verify passengers in two taps while fleet owners track live boarding progress, timestamps, and driver accountability in real time.
+          Replace messy paper charts with instant digital boarding. Drivers sign in with their Owner ID to verify passenger arrivals in one tap while owners monitor live progress in real time.
         </p>
 
-        {/* Separate Owner & Driver Auth Launchers */}
         <div className="mt-8 flex flex-wrap justify-center gap-4">
           <button
             onClick={() => openAuth('login', 'owner')}
@@ -126,13 +121,12 @@ export default function App() {
         </div>
       </section>
 
-      {/* Feature Highlights */}
       <section className="bg-slate-50 py-14 border-y border-slate-100">
         <div className="max-w-6xl mx-auto px-4 grid md:grid-cols-3 gap-6">
           {[
-            { icon: Radio, title: 'Real-Time Boarding Sync', desc: 'Watch passenger counts update live on your owner dashboard the second a driver taps Arrive.' },
-            { icon: Smartphone, title: '2-Tap Mobile Driver App', desc: 'Zero OTP delays. Drivers view assigned routes and verify passenger arrivals in one tap.' },
-            { icon: ShieldCheck, title: 'Complete Driver Accountability', desc: 'Every boarding action logs the exact timestamp and driver name in real time.' }
+            { icon: Radio, title: 'Real-Time Arrival Sync', desc: 'Watch passenger counts update live on your owner dashboard the second a driver taps Arrive.' },
+            { icon: Smartphone, title: 'Simple Driver Login', desc: 'Drivers log in with just their Owner ID and password—no email required.' },
+            { icon: ShieldCheck, title: 'Complete Fleet Accountability', desc: 'Every arrival action logs the exact timestamp and syncs instantly across devices.' }
           ].map((f) => {
             const Icon = f.icon;
             return (
@@ -146,7 +140,6 @@ export default function App() {
         </div>
       </section>
 
-      {/* SaaS Pricing & Interactive Fleet Calculator */}
       <section className="max-w-5xl mx-auto px-4 py-16">
         <div className="text-center mb-10">
           <h2 className="text-3xl font-extrabold text-slate-950">Simple, Transparent Fleet Pricing</h2>
@@ -183,7 +176,7 @@ export default function App() {
             <div className="text-4xl font-extrabold text-white mt-1">₹{(busCount * 2000).toLocaleString('en-IN')}<span className="text-sm font-normal text-blue-300"> / month</span></div>
             <ul className="mt-4 space-y-2 text-xs text-blue-100">
               <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400" /> Live Socket.IO Owner Command Dashboard</li>
-              <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400" /> Unlimited Driver Logins &amp; Trip Manifests</li>
+              <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400" /> Owner ID Linked Driver Access</li>
               <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400" /> Real-Time Arrival &amp; Boarding Sync</li>
             </ul>
             <button onClick={() => openAuth('register', 'owner')} className="w-full mt-6 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold py-3 rounded-xl text-sm transition">
@@ -193,17 +186,16 @@ export default function App() {
         </div>
       </section>
 
-      {/* Separate Owner & Driver Auth Modal */}
       {authMode && (
         <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
             <div className="flex justify-between items-center">
               <div>
-              <span className={`text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${authRole === 'driver' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-900'}`}>
+                <span className={`text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${authRole === 'driver' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-900'}`}>
                   {authRole === 'driver' ? 'Driver Portal' : 'Owner Portal'}
                 </span>
                 <h3 className="text-xl font-extrabold text-slate-900 mt-1">
-                  {authRole === 'driver'
+                {authRole === 'driver'
                     ? (authMode === 'register' ? 'Create Driver Account' : 'Driver Sign In')
                     : (authMode === 'register' ? 'Create Owner Account' : 'Owner Sign In')}
                 </h3>
@@ -231,40 +223,88 @@ export default function App() {
             {error && <div className="bg-red-50 text-red-700 text-xs font-bold p-3 rounded-xl">{error}</div>}
 
             <form onSubmit={handleAuthSubmit} className="space-y-3">
-              {authMode === 'register' && (
+              {authRole === 'driver' ? (
                 <>
+                  {authMode === 'register' && (
+                    <>
+                      <input
+                        required
+                        placeholder="Driver Name"
+                        value={form.name}
+                        onChange={(e) => setForm({ ...form, name: e.target.value })}
+                        className="w-full border p-3 rounded-xl text-sm"
+                      />
+                      <input
+                        placeholder="Phone Number (Optional)"
+                        value={form.phone}
+                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                        className="w-full border p-3 rounded-xl text-sm"
+                      />
+                    </>
+                  )}
                   <input
                     required
-                    placeholder={authRole === 'driver' ? 'Driver Full Name' : 'Operator / Travels Name'}
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    type="text"
+                    placeholder="Owner ID (e.g., GNR-101)"
+                    value={form.ownerCode}
+                    onChange={(e) => setForm({ ...form, ownerCode: e.target.value.toUpperCase() })}
+                    className="w-full border border-emerald-300 bg-emerald-50/40 p-3 rounded-xl text-sm uppercase font-semibold"
+                  />
+                  <input
+                    required
+                    type="password"
+                    placeholder="Driver Password"
+                    value={form.password}
+                    onChange={(e) => setForm({ ...form, password: e.target.value })}
+                    className="w-full border p-3 rounded-xl text-sm"
+                  />
+                </>
+              ) : (
+                <>
+                  {authMode === 'register' && (
+                    <>
+                      <input
+                        required
+                        placeholder="Operator / Travels Name (e.g., GNR)"
+                        value={form.name}
+                        onChange={(e) => setForm({ ...form, name: e.target.value })}
+                        className="w-full border p-3 rounded-xl text-sm"
+                      />
+                      <input
+                        required
+                        placeholder="Phone Number"
+                        value={form.phone}
+                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                        className="w-full border p-3 rounded-xl text-sm"
+                      />
+                      <input
+                        required
+                        type="text"
+                        placeholder="Create Your Owner ID (e.g., GNR-101)"
+                        value={form.ownerCode}
+                        onChange={(e) => setForm({ ...form, ownerCode: e.target.value.toUpperCase() })}
+                        className="w-full border border-blue-300 bg-blue-50/40 p-3 rounded-xl text-sm uppercase font-semibold"
+                      />
+                    </>
+                  )}
+                  <input
+                    required
+                    type="email"
+                    placeholder="Owner Email Address"
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
                     className="w-full border p-3 rounded-xl text-sm"
                   />
                   <input
                     required
-                    placeholder="Phone Number"
-                    value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    type="password"
+                    placeholder="Password"
+                    value={form.password}
+                    onChange={(e) => setForm({ ...form, password: e.target.value })}
                     className="w-full border p-3 rounded-xl text-sm"
                   />
                 </>
               )}
-              <input
-                required
-                type="email"
-                placeholder="Email Address"
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-                className="w-full border p-3 rounded-xl text-sm"
-              />
-              <input
-                required
-                type="password"
-                placeholder="Password"
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                className="w-full border p-3 rounded-xl text-sm"
-              />
 
               <button
                 type="submit"
@@ -273,7 +313,7 @@ export default function App() {
                 }`}
               >
                 {authMode === 'register'
-                  ? (authRole === 'driver' ? 'Register as Driver' : 'Register as Owner')
+                  ? (authRole === 'driver' ? 'Register Driver' : 'Create Owner Account')
                   : (authRole === 'driver' ? 'Sign In as Driver' : 'Sign In as Owner')}
               </button>
             </form>

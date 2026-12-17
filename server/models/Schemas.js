@@ -2,10 +2,11 @@ const mongoose = require('mongoose');
 
 const userSchema = new mongoose.Schema({
   name: { type: String, required: true },
-  email: { type: String, required: true, unique: true },
-  phone: { type: String, required: true },
+  email: { type: String, unique: true, sparse: true },
+  phone: { type: String, default: '' },
   password: { type: String, required: true },
   role: { type: String, enum: ['owner', 'driver'], required: true },
+  ownerCode: { type: String, sparse: true, uppercase: true, trim: true },
   ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   licenseNumber: { type: String },
   assignedBus: { type: mongoose.Schema.Types.ObjectId, ref: 'Bus' },
