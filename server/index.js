@@ -162,9 +162,21 @@ route('get', '/drivers', auth, async (req, res) => res.json(await User.find({ ow
 // TRIPS (Filtered strictly by ownerId so drivers see ONLY their linked owner's buses)
 const popTrip = (q) => q.populate('busId', 'busNumber busName busType totalSeats').populate('driverId', 'name phone licenseNumber');
 route('get', '/trips', auth, async (req, res) => {
-  const filter = { ownerId: req.user.ownerId };
-  res.json(await popTrip(Trip.find(filter)).sort({ createdAt: -1 }));
-});
+    const todayIST = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  
+    await Trip.updateMany(
+      {
+        ownerId: req.user.ownerId,
+        status: { $ne: 'Completed' },
+        departureDate: { $ne: '', $lt: todayIST }
+      },
+      { $set: { status: 'Completed' } }
+    );
+  
+    const filter = { ownerId: req.user.ownerId };
+    res.json(await popTrip(Trip.find(filter)).sort({ createdAt: -1 }));
+  });
+  
 
 route('post', '/trips', auth, async (req, res) => {
   try {

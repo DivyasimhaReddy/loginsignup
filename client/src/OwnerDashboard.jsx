@@ -63,7 +63,8 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
 
   const handleCreateTrip = async (e) => {
     e.preventDefault();
-    if (!tripForm.source || !tripForm.destination) return;
+    if (!tripForm.source || !tripForm.destination || !tripForm.departureDate) return;
+  
 
     const res = await api('/trips', 'POST', {
       ...tripForm,
@@ -220,15 +221,17 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        Departure Date
+                        Departure Date *
                       </label>
                       <input
                         type="date"
+                        required
                         value={tripForm.departureDate}
                         onChange={(e) => setTripForm({ ...tripForm, departureDate: e.target.value })}
                         className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                       />
                     </div>
+
                     <div>
                       <label className="block text-xs font-semibold text-slate-600 mb-1">
                         Departure Time
