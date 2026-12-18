@@ -120,10 +120,7 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
     };
   
     try {
-      const updated = await api(`/passengers/${passengerId}`, {
-        method: 'PUT',
-        body: JSON.stringify(payload),
-      });
+      const updated = await api(`/passengers/${passengerId}`, 'PUT', payload);
       setPassengers((prev) =>
         prev.map((p) => (p._id === passengerId ? updated : p))
       );
@@ -136,16 +133,17 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
   
   const handleDeletePassenger = async (passengerId) => {
     if (!window.confirm('Remove this passenger?')) return;
-    await api(`/passengers/${passengerId}`, { method: 'DELETE' });
+    await api(`/passengers/${passengerId}`, 'DELETE');
     setPassengers((prev) => prev.filter((p) => p._id !== passengerId));
   };
   
   const handleDeleteTrip = async (tripId) => {
     if (!window.confirm('Delete this trip and all its passengers?')) return;
-    await api(`/trips/${tripId}`, { method: 'DELETE' });
+    await api(`/trips/${tripId}`, 'DELETE');
     setTrips((prev) => prev.filter((t) => t._id !== tripId));
     setSelectedTrip(null);
   };
+  
   
   
 
