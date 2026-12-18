@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Bus, Route, History, LogOut, Plus, ArrowLeft, UserPlus } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import readXlsxFile from 'read-excel-file';
+
 
 export default function OwnerDashboard({ user, socket, api, onLogout }) {
   const [editingPassengerId, setEditingPassengerId] = useState(null);
@@ -276,22 +277,30 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file || !selectedTripId) return;
-
+  
     try {
-      const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: 'array' });
-      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
-
+      let rows = [];
+      if (file.name.toLowerCase().endsWith('.csv')) {
+        const text = await file.text();
+        rows = text
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line) => line.split(','));
+      } else {
+        rows = await readXlsxFile(file);
+      }
+  
       const parsed = parsePassengerRows(rows);
       await submitParsedPassengers(parsed);
     } catch (err) {
       console.error('File parse error:', err);
-      alert('Could not read file. Please upload a valid .xlsx, .xls, or .csv file.');
+      alert('Could not read file. Please upload a valid .xlsx or .csv file.');
     } finally {
       e.target.value = '';
     }
   };
+  
 
 
   const activeTrips = trips.filter((t) => t.status !== 'Completed');
