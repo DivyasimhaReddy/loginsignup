@@ -50,7 +50,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
       
     socket?.on('trip_updated', onTrip);
 
-    const filteredPassengers = passengers.filter((p) => {
+    const filteredPassengers = selectedTripPassengers.filter((p) => {
         const q = searchQuery.trim().toLowerCase();
         if (!q) return true;
         return (
@@ -61,6 +61,9 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
         );
       });
       
+      
+
+
 
     return () => {
       socket?.off('passenger_updated', onPax);
@@ -254,35 +257,31 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                   </span>
                 </div>
 
-                <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                 <div className="relative mb-4">
-  <input
-    type="text"
-    placeholder="Search Seat (L12), Name, or Boarding Point..."
-    onChange={(e) => setSearchQuery(e.target.value)}
-    className="w-full px-4 py-3 pr-16 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-600"
-  />
-  {searchQuery && (
-    <button
-      type="button"
-      onClick={(e) => {
-        setSearchQuery('');
-        e.target.previousSibling.value = '';
-      }}
-      className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-gray-500 hover:text-gray-800"
-    >
-      Clear
-    </button>
-  )}
-</div>
+                  <input
+                    type="text"
+                    placeholder="Search Seat (L12), Name, or Boarding Point..."
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full px-4 py-3 pr-16 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        setSearchQuery('');
+                        e.target.previousSibling.value = '';
+                      }}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500 hover:text-slate-800"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
 
-<table className="w-full text-left border-collapse">
-  <thead>
-    <tr className="bg-slate-50 border-b ...">
-
+                <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                   <table className="w-full text-left border-collapse">
                     <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                      <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
                         <th className="py-3 px-4">Seat</th>
                         <th className="py-3 px-4">Passenger</th>
                         <th className="py-3 px-4">Phone</th>
@@ -292,16 +291,16 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-sm">
-                      {selectedTripPassengers.length === 0 ? (
+                      {filteredPassengers.length === 0 ? (
                         <tr>
-                          <td colSpan="6" className="py-8 text-center text-slate-400">
-                            No passengers listed for this bus yet.
+                          <td colSpan="6" className="py-8 text-center text-slate-500">
+                            {searchQuery
+                              ? `No passengers matching "${searchQuery}"`
+                              : 'No passengers assigned to this trip yet.'}
                           </td>
                         </tr>
-                      ) : 
-                      
-                      (
-                        selectedTripPassengers.map((p) => (
+                      ) : (
+                        filteredPassengers.map((p) => (
                           <tr key={p._id} className="hover:bg-slate-50">
                             <td className="py-3 px-4 font-bold text-slate-800">{p.seatNumber}</td>
                             <td className="py-3 px-4 font-medium text-slate-900">{p.name}</td>
@@ -348,8 +347,8 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                       )}
                     </tbody>
                   </table>
-
                 </div>
+
               </div>
             )}
 
