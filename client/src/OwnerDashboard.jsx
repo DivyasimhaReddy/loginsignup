@@ -327,9 +327,11 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
               rows = [];
             }
   
-        const parsed = parsePassengerRows(rows);
-        await submitParsedPassengers(parsed);
-      } catch (err) {
+          }
+
+      const parsed = parsePassengerRows(rows);
+      await submitParsedPassengers(parsed);
+    } catch (err) {
         console.error('File parse error:', err);
         alert('Could not read file. Please upload a valid .xlsx or .csv file.');
       } finally {
