@@ -28,6 +28,13 @@ const auth = (req, res, next) => {
   if (!token) return res.status(401).json({ message: 'Unauthorized' });
   try { req.user = jwt.verify(token, JWT_SECRET); next(); } catch { res.status(401).json({ message: 'Invalid token' }); }
 };
+const ownerOnly = (req, res, next) => {
+    if (req.user?.role !== 'owner') {
+      return res.status(403).json({ message: 'Access denied: Owners only' });
+    }
+    next();
+  };
+  
 
 const route = (m, p, ...h) => { app[m](p, ...h); app[m](`/api${p}`, ...h); };
 const sign = (u, ownerId) => jwt.sign({ id: u._id, role: u.role, ownerId, name: u.name }, JWT_SECRET, { expiresIn: '7d' });
@@ -248,14 +255,14 @@ route('post', '/passengers/bulk', auth, async (req, res) => {
     }
   });
   
-  route('put', '/passengers/:id', auth, async (req, res) => {
-    const p = await Passenger.findById(req.params.id);
+  route('put', '/passengers/:id', auth, ownerOnly, async (req, res) => {
+    const p = await Passenger.findOne({ _id: req.params.id, ownerId: req.user.ownerId });
     if (!p) return res.status(404).json({ message: 'Passenger not found' });
   
-    if (req.body.name !== undefined) p.name = req.body.name;
-    if (req.body.seatNumber !== undefined) p.seatNumber = req.body.seatNumber;
-    if (req.body.phone !== undefined) p.phone = req.body.phone;
-    if (req.body.boardingPoint !== undefined) p.boardingPoint = req.body.boardingPoint;
+    if (req.body.name !== undefined) p.name = String(req.body.name).trim();
+    if (req.body.seatNumber !== undefined) p.seatNumber = String(req.body.seatNumber).trim().toUpperCase();
+    if (req.body.phone !== undefined) p.phone = String(req.body.phone).trim();
+    if (req.body.boardingPoint !== undefined) p.boardingPoint = String(req.body.boardingPoint).trim();
   
     await p.save();
     const pop = await popPax(Passenger.findById(p._id));
@@ -267,41 +274,44 @@ route('post', '/passengers/bulk', auth, async (req, res) => {
   });
   
 
-route('put', '/passengers/:id/status', auth, async (req, res) => {
-  const p = await Passenger.findById(req.params.id);
-  if (!p) return res.status(404).json({ message: 'Not found' });
-  p.status = req.body.status;
-  p.boardedAt = (req.body.status === 'Boarded' || req.body.status === 'Arrived') ? new Date() : undefined;
-  p.markedByDriverId = (req.body.status === 'Boarded' || req.body.status === 'Arrived') ? req.user.id : undefined;
-  p.statusHistory.push({ status: req.body.status, changedBy: req.user.id, changedByName: req.user.name, timestamp: new Date() });
-  await p.save();
-  const pop = await popPax(Passenger.findById(p._id));
-  io.to(`owner_${p.ownerId}`).emit('passenger_updated', pop);
-  io.to(`trip_${p.tripId}`).emit('passenger_updated', pop);
-  res.json(pop);
-});
-route('delete', '/passengers/:id', auth, async (req, res) => {
-    const p = await Passenger.findByIdAndDelete(req.params.id);
+  route('put', '/passengers/:id/status', auth, async (req, res) => {
+    const allowedStatuses = ['Pending', 'Arrived', 'Not Arrived', 'Boarded', 'Not Boarded', 'Cancelled'];
+    if (!allowedStatuses.includes(req.body.status)) {
+      return res.status(400).json({ message: 'Invalid status value' });
+    }
+  
+    const p = await Passenger.findOne({ _id: req.params.id, ownerId: req.user.ownerId });
+    if (!p) return res.status(404).json({ message: 'Not found' });
+  
+    p.status = req.body.status;
+    p.boardedAt = (req.body.status === 'Boarded' || req.body.status === 'Arrived') ? new Date() : undefined;
+    p.markedByDriverId = (req.body.status === 'Boarded' || req.body.status === 'Arrived') ? req.user.id : undefined;
+    p.statusHistory.push({ status: req.body.status, changedBy: req.user.id, changedByName: req.user.name, timestamp: new Date() });
+    await p.save();
+  
+    const pop = await popPax(Passenger.findById(p._id));
+    io.to(`owner_${p.ownerId}`).emit('passenger_updated', pop);
+    io.to(`trip_${p.tripId}`).emit('passenger_updated', pop);
+    res.json(pop);
+  });
+  
+route('delete', '/passengers/:id', auth, ownerOnly, async (req, res) => {
+    const p = await Passenger.findOneAndDelete({ _id: req.params.id, ownerId: req.user.ownerId });
     if (!p) return res.status(404).json({ message: 'Passenger not found' });
   
-    io.to(`owner_${p.ownerId}`).emit('passenger_deleted', {
-      _id: p._id,
-      tripId: p.tripId,
-    });
+    io.to(`owner_${p.ownerId}`).emit('passenger_deleted', { _id: p._id, tripId: p.tripId });
     if (p.tripId) {
-      io.to(`trip_${p.tripId}`).emit('passenger_deleted', {
-        _id: p._id,
-        tripId: p.tripId,
-      });
+      io.to(`trip_${p.tripId}`).emit('passenger_deleted', { _id: p._id, tripId: p.tripId });
     }
     res.json({ message: 'Passenger deleted', _id: p._id });
   });
   
-  route('delete', '/trips/:id', auth, async (req, res) => {
-    const trip = await Trip.findByIdAndDelete(req.params.id);
+  // Delete Trip (Owner of same company only)
+  route('delete', '/trips/:id', auth, ownerOnly, async (req, res) => {
+    const trip = await Trip.findOneAndDelete({ _id: req.params.id, ownerId: req.user.ownerId });
     if (!trip) return res.status(404).json({ message: 'Trip not found' });
   
-    await Passenger.deleteMany({ tripId: trip._id });
+    await Passenger.deleteMany({ tripId: trip._id, ownerId: req.user.ownerId });
     io.to(`owner_${trip.ownerId}`).emit('trip_deleted', { _id: trip._id });
     io.to(`trip_${trip._id}`).emit('trip_deleted', { _id: trip._id });
     res.json({ message: 'Trip deleted', _id: trip._id });
