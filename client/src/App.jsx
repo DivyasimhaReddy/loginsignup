@@ -63,12 +63,14 @@ export default function App() {
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    const password = passwordRef.current?.value || '';
+    const formData = new FormData(e.target);
+    const password = formData.get('password') || '';
     const endpoint = authMode === 'register' ? '/auth/register' : '/auth/login';
     const data = await api(endpoint, 'POST', { ...form, password, role: authRole });
-    if (passwordRef.current) passwordRef.current.value = '';
+    e.target.reset();
     handleSession(data);
   };
+  
 
 
   const logout = () => {
@@ -190,6 +192,8 @@ export default function App() {
                 <>
                   {authMode === 'register' && (
                     <>
+
+            
                       <input
                         required
                         placeholder="Driver Name"
@@ -214,13 +218,13 @@ export default function App() {
                     className="w-full border border-emerald-300 bg-emerald-50/40 p-3 rounded-xl text-sm uppercase font-semibold"
                   />
                   <input
-  required
-  ref={passwordRef}
-  type="password"
-  autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
-  placeholder="Driver Password"
-  className="w-full border p-3 rounded-xl text-sm"
-/>
+                        required
+                        name="password"
+                        type="password"
+                        autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                        placeholder="Driver Password"
+                        className="w-full border p-3 rounded-xl text-sm"
+                        />
 
                 </>
               ) : (
