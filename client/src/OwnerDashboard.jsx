@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Bus, Route, History, LogOut, Plus, ArrowLeft, UserPlus } from 'lucide-react';
+import * as XLSX from 'xlsx';
 
 export default function OwnerDashboard({ user, socket, api, onLogout }) {
   const [editingPassengerId, setEditingPassengerId] = useState(null);
@@ -161,35 +162,86 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
     setSelectedTripId((curr) => (curr === tripId ? null : curr));
   };
 
-  const handleBulkImport = async (e) => {
-    e.preventDefault();
-    const rawText = (new FormData(e.target).get('bulkText') || '').toString();
-    if (!selectedTripId || !rawText.trim()) return;
+  const parsePassengerRows = (rows) => {
+    if (!Array.isArray(rows) || rows.length === 0) return [];
 
-    const parsed = rawText
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const parts = line.includes('\t') ? line.split('\t') : line.split(',');
-        return {
-          name: parts[0]?.trim() || '',
-          seatNumber: parts[1]?.trim() || '',
-          phone: parts[2]?.trim() || '',
-          boardingPoint: parts[3]?.trim() || ''
-        };
+    // 1. Check if first row contains headers (RedBus, AbhiBus, Excel, etc.)
+    const firstRow = rows[0].map((cell) => String(cell || '').trim().toLowerCase());
+    const nameIdx = firstRow.findIndex((h) => h.includes('name') || h.includes('passenger') || h.includes('pax'));
+    const seatIdx = firstRow.findIndex((h) => h.includes('seat'));
+    const phoneIdx = firstRow.findIndex((h) => h.includes('phone') || h.includes('mobile') || h.includes('contact') || h.includes('mob'));
+    const boardIdx = firstRow.findIndex((h) => h.includes('board') || h.includes('pickup') || h.includes('point') || h.includes('stage'));
+
+    const hasHeader = nameIdx !== -1 || seatIdx !== -1;
+    const dataRows = hasHeader ? rows.slice(1) : rows;
+
+    const isPhone = (val) => /^(\+91[\s-]?)?[6-9]\d{9}$/.test(val.replace(/[\s-]/g, ''));
+    const isSeat = (val) => /^[A-Za-z]{0,2}\d{1,2}[A-Za-z]?$/.test(val) && val.length <= 4;
+    const isSerialNo = (val, index) => /^\d{1,2}$/.test(val) && Number(val) === index + 1;
+
+    return dataRows
+      .map((cols, rowIndex) => {
+        const cleanCols = cols.map((c) => String(c || '').trim()).filter(Boolean);
+        if (cleanCols.length < 2) return null;
+
+        if (hasHeader) {
+          const rawCols = cols.map((c) => String(c || '').trim());
+          return {
+            name: nameIdx !== -1 ? rawCols[nameIdx] || '' : '',
+            seatNumber: seatIdx !== -1 ? (rawCols[seatIdx] || '').toUpperCase() : '',
+            phone: phoneIdx !== -1 ? rawCols[phoneIdx] || '' : '',
+            boardingPoint: boardIdx !== -1 ? rawCols[boardIdx] || '' : '',
+          };
+        }
+
+        // Smart headerless pattern detection (works in any column order)
+        let name = '';
+        let seatNumber = '';
+        let phone = '';
+        let boardingPoint = '';
+        const textFields = [];
+
+        cleanCols.forEach((cell, colIndex) => {
+          if (colIndex === 0 && isSerialNo(cell, rowIndex) && cleanCols.length > 3) {
+            return; // Skip leading S.No column
+          }
+          if (!phone && isPhone(cell)) {
+            phone = cell.replace(/[\s-]/g, '');
+          } else if (!seatNumber && isSeat(cell)) {
+            seatNumber = cell.toUpperCase();
+          } else {
+            textFields.push(cell);
+          }
+        });
+
+        if (textFields.length === 1) {
+          name = textFields[0];
+        } else if (textFields.length >= 2) {
+          const boardPattern = /(stop|stand|circle|road|x road|junction|metro|flyover|gate|nagar|colony|pet|pally|guda|abad)/i;
+          if (boardPattern.test(textFields[0]) && !boardPattern.test(textFields[1])) {
+            boardingPoint = textFields[0];
+            name = textFields[1];
+          } else {
+            name = textFields[0];
+            boardingPoint = textFields[1];
+          }
+        }
+
+        return { name, seatNumber, phone, boardingPoint };
       })
-      .filter((p) => p.name && p.seatNumber);
+      .filter((p) => p && p.name && p.seatNumber);
+  };
 
-    if (parsed.length === 0) {
-      alert('Could not read any rows. Use format: Name, Seat, Phone, Boarding Point');
+  const submitParsedPassengers = async (parsed, formElement = null) => {
+    if (!selectedTripId || parsed.length === 0) {
+      alert('Could not detect valid passengers. Ensure Seat Number and Name are present.');
       return;
     }
 
     setBulkLoading(true);
     const createdList = await api('/passengers/bulk', 'POST', {
       tripId: selectedTripId,
-      passengers: parsed
+      passengers: parsed,
     });
     setBulkLoading(false);
 
@@ -199,12 +251,48 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
         const uniqueNew = createdList.filter((x) => !existingIds.has(x._id));
         return [...prev, ...uniqueNew];
       });
-      e.target.reset();
+      if (formElement) formElement.reset();
       setShowBulk(false);
     } else {
       alert(createdList?.message || 'Bulk import failed');
     }
   };
+
+  const handleBulkImport = async (e) => {
+    e.preventDefault();
+    const rawText = (new FormData(e.target).get('bulkText') || '').toString();
+    if (!selectedTripId || !rawText.trim()) return;
+
+    const rows = rawText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => (line.includes('\t') ? line.split('\t') : line.split(',')));
+
+    const parsed = parsePassengerRows(rows);
+    await submitParsedPassengers(parsed, e.target);
+  };
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedTripId) return;
+
+    try {
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: 'array' });
+      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
+
+      const parsed = parsePassengerRows(rows);
+      await submitParsedPassengers(parsed);
+    } catch (err) {
+      console.error('File parse error:', err);
+      alert('Could not read file. Please upload a valid .xlsx, .xls, or .csv file.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
 
   const activeTrips = trips.filter((t) => t.status !== 'Completed');
   const historyTrips = trips.filter((t) => t.status === 'Completed');
@@ -582,41 +670,62 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                   </button>
 
                   {showBulk && (
-                    <form
-                      onSubmit={handleBulkImport}
-                      className="bg-blue-50/60 border border-blue-200 rounded-xl p-4 space-y-3"
-                    >
-                      <div className="text-xs text-slate-600">
-                        Paste rows from Excel or type one passenger per line:{' '}
-                        <span className="font-mono font-semibold text-slate-800">
-                          Name, Seat No, Phone, Boarding Point
-                        </span>
+                    <div className="bg-blue-50/60 border border-blue-200 rounded-xl p-4 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-blue-200">
+                        <div>
+                          <p className="text-xs font-bold text-slate-800">
+                            Option 1: Upload RedBus / Excel / CSV Manifest File
+                          </p>
+                          <p className="text-xs text-slate-600">
+                            Auto-detects Seat, Passenger Name, Phone, and Boarding Point columns
+                          </p>
+                        </div>
+                        <label className="cursor-pointer bg-white hover:bg-blue-100 text-blue-900 border border-blue-300 font-semibold px-4 py-2 rounded-lg text-xs inline-flex items-center justify-center transition">
+                          {bulkLoading ? 'Uploading...' : 'Choose Excel / CSV File'}
+                          <input
+                            type="file"
+                            accept=".xlsx,.xls,.csv"
+                            onChange={handleFileUpload}
+                            disabled={bulkLoading}
+                            className="hidden"
+                          />
+                        </label>
                       </div>
-                      <textarea
-                        name="bulkText"
-                        rows="5"
-                        required
-                        placeholder={`Rahul Sharma, L1, 9849123401, Miyapur\nPriya Nair, L2, 9849123402, KPHB`}
-                        className="w-full p-3 border border-slate-300 rounded-lg text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-                      />
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setShowBulk(false)}
-                          className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="submit"
-                          disabled={bulkLoading}
-                          className="bg-blue-900 hover:bg-blue-800 text-white font-semibold px-4 py-2 rounded-lg text-xs"
-                        >
-                          {bulkLoading ? 'Importing...' : 'Import All Passengers'}
-                        </button>
-                      </div>
-                    </form>
+
+                      <form onSubmit={handleBulkImport} className="space-y-3">
+                        <div className="text-xs text-slate-600">
+                          <span className="font-bold text-slate-800">Option 2: Paste Rows Directly</span> (any column order, with or without headers):{' '}
+                          <span className="font-mono font-semibold text-slate-800">
+                            Name, Seat No, Phone, Boarding Point
+                          </span>
+                        </div>
+                        <textarea
+                          name="bulkText"
+                          rows="5"
+                          required
+                          placeholder={`Rahul Sharma, L1, 9849123401, Miyapur\nL2, Priya Nair, 9849123402, KPHB`}
+                          className="w-full p-3 border border-slate-300 rounded-lg text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        />
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setShowBulk(false)}
+                            className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={bulkLoading}
+                            className="bg-blue-900 hover:bg-blue-800 text-white font-semibold rounded-lg text-xs px-5 py-2"
+                          >
+                            {bulkLoading ? 'Importing...' : 'Import All Passengers'}
+                          </button>
+                        </div>
+                      </form>
+                    </div>
                   )}
+
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
