@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { io } from 'socket.io-client';
 import { Bus, ShieldCheck, Radio, Smartphone, ArrowRight, Sparkles } from 'lucide-react';
 import OwnerDashboard from './OwnerDashboard';
 import DriverPortal from './DriverPortal';
-
 
 const API_BASE = import.meta.env.DEV ? 'http://localhost:5000/api' : '/api';
 const SOCKET_URL = import.meta.env.DEV ? 'http://localhost:5000' : '/';
@@ -14,13 +13,9 @@ export default function App() {
     try { return JSON.parse(localStorage.getItem('bussync_user')); } catch { return null; }
   });
   const [socket, setSocket] = useState(null);
-  const [authMode, setAuthMode] = useState(null); // 'login' | 'register' | null
-  const [authRole, setAuthRole] = useState('owner'); // 'owner' | 'driver'
-  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', ownerCode: '' });
-  const [busCount, setBusCount] = useState(25);
+  const [authMode, setAuthMode] = useState(null);
+  const [authRole, setAuthRole] = useState('owner');
   const [error, setError] = useState('');
-  const passwordRef = useRef(null);
-
 
   useEffect(() => {
     if (!token) return;
@@ -63,15 +58,20 @@ export default function App() {
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    const formData = new FormData(e.target);
-    const password = formData.get('password') || '';
+    const fd = new FormData(e.target);
+    const payload = {
+      name: fd.get('name') || '',
+      email: fd.get('email') || '',
+      phone: fd.get('phone') || '',
+      ownerCode: (fd.get('ownerCode') || '').toString().trim().toUpperCase(),
+      password: fd.get('password') || '',
+      role: authRole
+    };
     const endpoint = authMode === 'register' ? '/auth/register' : '/auth/login';
-    const data = await api(endpoint, 'POST', { ...form, password, role: authRole });
+    const data = await api(endpoint, 'POST', payload);
     e.target.reset();
     handleSession(data);
   };
-  
-
 
   const logout = () => {
     localStorage.removeItem('bussync_token');
@@ -134,7 +134,7 @@ export default function App() {
           {[
             { icon: Radio, title: 'Real-Time Arrival Sync', desc: 'Watch passenger counts update live on your owner dashboard the second a driver taps Arrive.' },
             { icon: Smartphone, title: 'Simple Driver Login', desc: 'Drivers log in with just their Owner ID and password—no email required.' },
-            { icon: ShieldCheck, title: 'Complete Fleet Accountability', desc: 'Every arrival action logs the exact timestamp and syncs instantly across devices.' }
+            { icon: ShieldCheck, title: 'End-to-End Encrypted Fleet Data', desc: 'All trip, bus, and passenger records are AES-256 encrypted in the database.' }
           ].map((f) => {
             const Icon = f.icon;
             return (
@@ -148,9 +148,6 @@ export default function App() {
         </div>
       </section>
 
-
-      
-
       {authMode && (
         <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
@@ -160,7 +157,7 @@ export default function App() {
                   {authRole === 'driver' ? 'Driver Portal' : 'Owner Portal'}
                 </span>
                 <h3 className="text-xl font-extrabold text-slate-900 mt-1">
-                {authRole === 'driver'
+                  {authRole === 'driver'
                     ? (authMode === 'register' ? 'Create Driver Account' : 'Driver Sign In')
                     : (authMode === 'register' ? 'Create Owner Account' : 'Owner Sign In')}
                 </h3>
@@ -187,46 +184,42 @@ export default function App() {
 
             {error && <div className="bg-red-50 text-red-700 text-xs font-bold p-3 rounded-xl">{error}</div>}
 
-            <form onSubmit={handleAuthSubmit} className="space-y-3">
+            <form key={`${authRole}-${authMode}`} onSubmit={handleAuthSubmit} className="space-y-3">
               {authRole === 'driver' ? (
                 <>
                   {authMode === 'register' && (
                     <>
-
-            
                       <input
                         required
+                        name="name"
                         placeholder="Driver Name"
-                        value={form.name}
-                        onChange={(e) => setForm({ ...form, name: e.target.value })}
+                        autoComplete="off"
                         className="w-full border p-3 rounded-xl text-sm"
                       />
                       <input
+                        name="phone"
                         placeholder="Phone Number (Optional)"
-                        value={form.phone}
-                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                        autoComplete="off"
                         className="w-full border p-3 rounded-xl text-sm"
                       />
                     </>
                   )}
                   <input
                     required
+                    name="ownerCode"
                     type="text"
                     placeholder="Owner ID (e.g., GNR-101)"
-                    value={form.ownerCode}
-                    onChange={(e) => setForm({ ...form, ownerCode: e.target.value.toUpperCase() })}
+                    autoComplete="off"
                     className="w-full border border-emerald-300 bg-emerald-50/40 p-3 rounded-xl text-sm uppercase font-semibold"
                   />
-                 <input
-                        required
-                        name="password"
-                        type="password"
-                        autoComplete="new-password"
-                        placeholder="Password"
-                        className="w-full border p-3 rounded-xl text-sm"
-                        />
-
-
+                  <input
+                    required
+                    name="password"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="Driver Password"
+                    className="w-full border p-3 rounded-xl text-sm"
+                  />
                 </>
               ) : (
                 <>
@@ -234,37 +227,37 @@ export default function App() {
                     <>
                       <input
                         required
+                        name="name"
                         placeholder="Operator / Travels Name (e.g., GNR)"
-                        value={form.name}
-                        onChange={(e) => setForm({ ...form, name: e.target.value })}
+                        autoComplete="off"
                         className="w-full border p-3 rounded-xl text-sm"
                       />
                       <input
                         required
+                        name="phone"
                         placeholder="Phone Number"
-                        value={form.phone}
-                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                        autoComplete="off"
                         className="w-full border p-3 rounded-xl text-sm"
                       />
                       <input
                         required
+                        name="ownerCode"
                         type="text"
                         placeholder="Create Your Owner ID (e.g., GNR-101)"
-                        value={form.ownerCode}
-                        onChange={(e) => setForm({ ...form, ownerCode: e.target.value.toUpperCase() })}
+                        autoComplete="off"
                         className="w-full border border-blue-300 bg-blue-50/40 p-3 rounded-xl text-sm uppercase font-semibold"
                       />
                     </>
                   )}
                   <input
                     required
+                    name="email"
                     type="email"
                     placeholder="Owner Email Address"
-                    value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    autoComplete="off"
                     className="w-full border p-3 rounded-xl text-sm"
                   />
-                                    <input
+                  <input
                     required
                     name="password"
                     type="password"
@@ -272,7 +265,6 @@ export default function App() {
                     placeholder="Password"
                     className="w-full border p-3 rounded-xl text-sm"
                   />
-
                 </>
               )}
 
