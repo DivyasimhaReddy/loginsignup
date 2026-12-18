@@ -93,9 +93,17 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
   const activeTrips = trips.filter((t) => t.status !== 'Completed');
   const historyTrips = trips.filter((t) => t.status === 'Completed');
   const selectedTrip = trips.find((t) => t._id === selectedTripId);
-  const selectedTripPassengers = passengers.filter(
-    (p) => (p.tripId?._id || p.tripId) === selectedTripId
-  );
+  const filteredPassengers = selectedTripPassengers.filter((p) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      p.seatNumber?.toLowerCase().includes(q) ||
+      p.name?.toLowerCase().includes(q) ||
+      p.phone?.toLowerCase().includes(q) ||
+      p.boardingPoint?.toLowerCase().includes(q)
+    );
+  });
+  
 
   const isArrived = (st) => st === 'Arrived' || st === 'Boarded';
 
