@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
-import { Bus, ShieldCheck, Radio, Smartphone, CheckCircle2, ArrowRight, Sparkles } from 'lucide-react';
+import { Bus, ShieldCheck, Radio, Smartphone, ArrowRight, Sparkles } from 'lucide-react';
 import OwnerDashboard from './OwnerDashboard';
 import DriverPortal from './DriverPortal';
-import React, { useState, useEffect, useRef } from 'react';
+
 
 const API_BASE = import.meta.env.DEV ? 'http://localhost:5000/api' : '/api';
 const SOCKET_URL = import.meta.env.DEV ? 'http://localhost:5000' : '/';
