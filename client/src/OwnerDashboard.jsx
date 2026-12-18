@@ -42,16 +42,17 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
     };
 
     socket?.on('passenger_updated', onPax);
-    socket.on('passenger_deleted', ({ _id }) => {
+    socket?.on('passenger_deleted', ({ _id }) => {
         setPassengers((prev) => prev.filter((p) => p._id !== _id));
       });
       
-      socket.on('trip_deleted', ({ _id }) => {
+      socket?.on('trip_deleted', ({ _id }) => {
         setTrips((prev) => prev.filter((t) => t._id !== _id));
         setSelectedTrip((curr) => (curr?._id === _id ? null : curr));
       });
       
-    socket?.on('trip_updated', onTrip);
+      socket?.on('trip_updated', onTrip);
+      
 
     return () => {
       socket?.off('passenger_updated', onPax);
