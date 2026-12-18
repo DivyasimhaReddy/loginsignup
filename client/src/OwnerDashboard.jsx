@@ -8,26 +8,7 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
   const [selectedTripId, setSelectedTripId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [showBulk, setShowBulk] = useState(false);
-  const [bulkText, setBulkText] = useState('');
   const [bulkLoading, setBulkLoading] = useState(false);
-
-  const [tripForm, setTripForm] = useState({
-    source: '',
-    destination: '',
-    departureDate: '',
-    departureTime: '',
-    busNumber: '',
-    busDetails: '',
-    driverName: ''
-  });
-
-  const [paxForm, setPaxForm] = useState({
-    name: '',
-    phone: '',
-    seatNumber: '',
-    boardingPoint: ''
-  });
-
 
   useEffect(() => {
     Promise.all([api('/trips'), api('/passengers')])
@@ -68,24 +49,24 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
 
   const handleCreateTrip = async (e) => {
     e.preventDefault();
-    if (!tripForm.source || !tripForm.destination || !tripForm.departureDate || !tripForm.busNumber) return;
-
-    const res = await api('/trips', 'POST', {
-      ...tripForm,
+    const fd = new FormData(e.target);
+    const payload = {
+      source: (fd.get('source') || '').toString().trim(),
+      destination: (fd.get('destination') || '').toString().trim(),
+      departureDate: (fd.get('departureDate') || '').toString(),
+      departureTime: (fd.get('departureTime') || '').toString(),
+      busNumber: (fd.get('busNumber') || '').toString().replace(/[^a-zA-Z0-9]/g, '').toUpperCase(),
+      busDetails: (fd.get('busDetails') || '').toString().trim(),
+      driverName: (fd.get('driverName') || '').toString().trim(),
       status: 'Boarding'
-    });
+    };
 
+    if (!payload.source || !payload.destination || !payload.departureDate || !payload.busNumber) return;
+
+    const res = await api('/trips', 'POST', payload);
     if (res && res._id) {
       setTrips([res, ...trips]);
-      setTripForm({
-        source: '',
-        destination: '',
-        departureDate: '',
-        departureTime: '',
-        busNumber: '',
-        busDetails: '',
-        driverName: ''
-      });
+      e.target.reset();
       setSelectedTripId(res._id);
       setTab('buses');
     } else {
@@ -95,28 +76,37 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
 
   const handleAddPassenger = async (e) => {
     e.preventDefault();
-    if (!selectedTripId || !paxForm.name || !paxForm.seatNumber) return;
-
-    const created = await api('/passengers', 'POST', {
-      ...paxForm,
+    if (!selectedTripId) return;
+    const fd = new FormData(e.target);
+    const payload = {
+      name: (fd.get('name') || '').toString().trim(),
+      seatNumber: (fd.get('seatNumber') || '').toString().trim().toUpperCase(),
+      phone: (fd.get('phone') || '').toString().trim(),
+      boardingPoint: (fd.get('boardingPoint') || '').toString().trim(),
       tripId: selectedTripId
-    });
+    };
 
+    if (!payload.name || !payload.seatNumber) return;
+
+    const created = await api('/passengers', 'POST', payload);
     if (created && created._id) {
-      setPassengers([...passengers, created]);
-      setPaxForm({ name: '', phone: '', seatNumber: '', boardingPoint: '' });
+      setPassengers((prev) =>
+        prev.some((x) => x._id === created._id) ? prev : [...prev, created]
+      );
+      e.target.reset();
     }
   };
+
   const handleBulkImport = async (e) => {
     e.preventDefault();
-    if (!selectedTripId || !bulkText.trim()) return;
-  
-    const parsed = bulkText
+    const rawText = (new FormData(e.target).get('bulkText') || '').toString();
+    if (!selectedTripId || !rawText.trim()) return;
+
+    const parsed = rawText
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean)
       .map((line) => {
-        // Supports Tab-separated (Excel copy-paste) or Comma-separated (CSV)
         const parts = line.includes('\t') ? line.split('\t') : line.split(',');
         return {
           name: parts[0]?.trim() || '',
@@ -126,28 +116,31 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
         };
       })
       .filter((p) => p.name && p.seatNumber);
-  
+
     if (parsed.length === 0) {
       alert('Could not read any rows. Use format: Name, Seat, Phone, Boarding Point');
       return;
     }
-  
+
     setBulkLoading(true);
     const createdList = await api('/passengers/bulk', 'POST', {
       tripId: selectedTripId,
       passengers: parsed
     });
     setBulkLoading(false);
-  
+
     if (Array.isArray(createdList)) {
-      setPassengers((prev) => [...prev, ...createdList]);
-      setBulkText('');
+      setPassengers((prev) => {
+        const existingIds = new Set(prev.map((x) => x._id));
+        const uniqueNew = createdList.filter((x) => !existingIds.has(x._id));
+        return [...prev, ...uniqueNew];
+      });
+      e.target.reset();
       setShowBulk(false);
     } else {
       alert(createdList?.message || 'Bulk import failed');
     }
   };
-  
 
   const activeTrips = trips.filter((t) => t.status !== 'Completed');
   const historyTrips = trips.filter((t) => t.status === 'Completed');
@@ -242,10 +235,10 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                       </label>
                       <input
                         type="text"
+                        name="source"
                         required
+                        autoComplete="off"
                         placeholder="e.g., Kadapa"
-                        value={tripForm.source}
-                        onChange={(e) => setTripForm({ ...tripForm, source: e.target.value })}
                         className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                       />
                     </div>
@@ -255,10 +248,10 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                       </label>
                       <input
                         type="text"
+                        name="destination"
                         required
+                        autoComplete="off"
                         placeholder="e.g., Hyderabad"
-                        value={tripForm.destination}
-                        onChange={(e) => setTripForm({ ...tripForm, destination: e.target.value })}
                         className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                       />
                     </div>
@@ -271,9 +264,8 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                       </label>
                       <input
                         type="date"
+                        name="departureDate"
                         required
-                        value={tripForm.departureDate}
-                        onChange={(e) => setTripForm({ ...tripForm, departureDate: e.target.value })}
                         className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                       />
                     </div>
@@ -283,8 +275,7 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                       </label>
                       <input
                         type="time"
-                        value={tripForm.departureTime}
-                        onChange={(e) => setTripForm({ ...tripForm, departureTime: e.target.value })}
+                        name="departureTime"
                         className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                       />
                     </div>
@@ -297,15 +288,13 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                       </label>
                       <input
                         type="text"
+                        name="busNumber"
                         required
-                        placeholder="e.g., AP39AP2145"
-                        value={tripForm.busNumber}
-                        onChange={(e) =>
-                          setTripForm({
-                            ...tripForm,
-                            busNumber: e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
-                          })
-                        }
+                        autoComplete="off"
+                        placeholder="e.g., AP04AP2690"
+                        onInput={(e) => {
+                          e.target.value = e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+                        }}
                         className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm uppercase font-semibold tracking-wider focus:outline-none focus:ring-2 focus:ring-blue-600"
                       />
                     </div>
@@ -315,9 +304,9 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                       </label>
                       <input
                         type="text"
+                        name="busDetails"
+                        autoComplete="off"
                         placeholder="e.g., AC Sleeper"
-                        value={tripForm.busDetails}
-                        onChange={(e) => setTripForm({ ...tripForm, busDetails: e.target.value })}
                         className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                       />
                     </div>
@@ -327,9 +316,9 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                       </label>
                       <input
                         type="text"
+                        name="driverName"
+                        autoComplete="off"
                         placeholder="e.g., Ramesh"
-                        value={tripForm.driverName}
-                        onChange={(e) => setTripForm({ ...tripForm, driverName: e.target.value })}
                         className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                       />
                     </div>
@@ -457,36 +446,36 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
 
                 <form
                   onSubmit={handleAddPassenger}
-                  className="bg-white border border-slate-200 rounded-xl p-4 mb-6 grid grid-cols-1 md:grid-cols-5 gap-3"
+                  className="bg-white border border-slate-200 rounded-xl p-4 mb-3 grid grid-cols-1 md:grid-cols-5 gap-3"
                 >
                   <input
                     type="text"
+                    name="name"
                     required
+                    autoComplete="off"
                     placeholder="Passenger Name *"
-                    value={paxForm.name}
-                    onChange={(e) => setPaxForm({ ...paxForm, name: e.target.value })}
                     className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
                   />
                   <input
                     type="text"
+                    name="seatNumber"
                     required
+                    autoComplete="off"
                     placeholder="Seat No (e.g., L1) *"
-                    value={paxForm.seatNumber}
-                    onChange={(e) => setPaxForm({ ...paxForm, seatNumber: e.target.value })}
-                    className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    className="px-3 py-2 border border-slate-300 rounded-lg text-sm uppercase"
                   />
                   <input
                     type="text"
+                    name="phone"
+                    autoComplete="off"
                     placeholder="Phone Number"
-                    value={paxForm.phone}
-                    onChange={(e) => setPaxForm({ ...paxForm, phone: e.target.value })}
                     className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
                   />
                   <input
                     type="text"
+                    name="boardingPoint"
+                    autoComplete="off"
                     placeholder="Boarding Point"
-                    value={paxForm.boardingPoint}
-                    onChange={(e) => setPaxForm({ ...paxForm, boardingPoint: e.target.value })}
                     className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
                   />
                   <button
@@ -497,58 +486,58 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                     Add Passenger
                   </button>
                 </form>
-                <div className="mb-6">
-               <button
-                 type="button"
-                 onClick={() => setShowBulk(!showBulk)}
-                 className="text-xs font-bold text-blue-900 hover:underline mb-2 inline-block"
-               >
-                 {showBulk ? '− Hide Bulk Paste / Excel Import' : '+ Bulk Paste Passengers (Excel / CSV)'}
-               </button>
 
-               {showBulk && (
-                 <form
-                   onSubmit={handleBulkImport}
-                   className="bg-blue-50/60 border border-blue-200 rounded-xl p-4 space-y-3"
-                 >
-                   <div className="text-xs text-slate-600">
-                     Paste rows from Excel or type one passenger per line:{' '}
-                     <span className="font-mono font-semibold text-slate-800">
-                       Name, Seat No, Phone, Boarding Point
-                     </span>
-                   </div>
-                   <textarea
-                     rows="5"
-                     required
-                     placeholder={`Rahul Sharma, L1, 9849123401, Miyapur\nPriya Nair, L2, 9849123402, KPHB\nKiran Kumar, U1, 9849123403, Gachibowli`}
-                     value={bulkText}
-                     onChange={(e) => setBulkText(e.target.value)}
-                     className="w-full p-3 border border-slate-300 rounded-lg text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-                   />
-                   <div className="flex justify-end gap-2">
-                     <button
-                       type="button"
-                       onClick={() => setShowBulk(false)}
-                       className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200"
-                     >
-                       Cancel
-                     </button>
-                     <button
-                       type="submit"
-                       disabled={bulkLoading}
-                       className="bg-blue-900 hover:bg-blue-800 text-white font-semibold rounded-lg text-xs px-5 py-2"
-                     >
-                       {bulkLoading ? 'Importing...' : 'Import All Passengers'}
-                     </button>
-                   </div>
-                 </form>
-               )}
-             </div>
+                <div className="mb-6">
+                  <button
+                    type="button"
+                    onClick={() => setShowBulk(!showBulk)}
+                    className="text-xs font-bold text-blue-900 hover:underline mb-2 inline-block"
+                  >
+                    {showBulk ? '− Hide Bulk Paste / Excel Import' : '+ Bulk Paste Passengers (Excel / CSV)'}
+                  </button>
+
+                  {showBulk && (
+                    <form
+                      onSubmit={handleBulkImport}
+                      className="bg-blue-50/60 border border-blue-200 rounded-xl p-4 space-y-3"
+                    >
+                      <div className="text-xs text-slate-600">
+                        Paste rows from Excel or type one passenger per line:{' '}
+                        <span className="font-mono font-semibold text-slate-800">
+                          Name, Seat No, Phone, Boarding Point
+                        </span>
+                      </div>
+                      <textarea
+                        name="bulkText"
+                        rows="5"
+                        required
+                        placeholder={`Rahul Sharma, L1, 9849123401, Miyapur\nPriya Nair, L2, 9849123402, KPHB`}
+                        className="w-full p-3 border border-slate-300 rounded-lg text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowBulk(false)}
+                          className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={bulkLoading}
+                          className="bg-blue-900 hover:bg-blue-800 text-white font-semibold rounded-lg text-xs px-5 py-2"
+                        >
+                          {bulkLoading ? 'Importing...' : 'Import All Passengers'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
 
                 <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                   <table className="w-full text-left border-collapse">
                     <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                      <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
                         <th className="py-3 px-4">Seat</th>
                         <th className="py-3 px-4">Passenger</th>
                         <th className="py-3 px-4">Phone</th>
@@ -602,7 +591,7 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                     No completed trips in history yet.
                   </div>
                 ) : (
-                    <div className="space-y-3">
+                  <div className="space-y-3">
                     {historyTrips.map((trip) => {
                       const tripPax = passengers.filter(
                         (p) => (p.tripId?._id || p.tripId) === trip._id
@@ -649,7 +638,6 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                       );
                     })}
                   </div>
-
                 )}
               </div>
             )}
