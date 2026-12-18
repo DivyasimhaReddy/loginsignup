@@ -3,6 +3,7 @@ import { io } from 'socket.io-client';
 import { Bus, ShieldCheck, Radio, Smartphone, CheckCircle2, ArrowRight, Sparkles } from 'lucide-react';
 import OwnerDashboard from './OwnerDashboard';
 import DriverPortal from './DriverPortal';
+import React, { useState, useEffect, useRef } from 'react';
 
 const API_BASE = import.meta.env.DEV ? 'http://localhost:5000/api' : '/api';
 const SOCKET_URL = import.meta.env.DEV ? 'http://localhost:5000' : '/';
@@ -18,6 +19,8 @@ export default function App() {
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', ownerCode: '' });
   const [busCount, setBusCount] = useState(25);
   const [error, setError] = useState('');
+  const passwordRef = useRef(null);
+
 
   useEffect(() => {
     if (!token) return;
@@ -60,10 +63,13 @@ export default function App() {
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    const password = passwordRef.current?.value || '';
     const endpoint = authMode === 'register' ? '/auth/register' : '/auth/login';
-    const data = await api(endpoint, 'POST', { ...form, role: authRole });
+    const data = await api(endpoint, 'POST', { ...form, password, role: authRole });
+    if (passwordRef.current) passwordRef.current.value = '';
     handleSession(data);
   };
+
 
   const logout = () => {
     localStorage.removeItem('bussync_token');
@@ -208,13 +214,14 @@ export default function App() {
                     className="w-full border border-emerald-300 bg-emerald-50/40 p-3 rounded-xl text-sm uppercase font-semibold"
                   />
                   <input
-                    required
-                    type="password"
-                    placeholder="Driver Password"
-                    value={form.password}
-                    onChange={(e) => setForm({ ...form, password: e.target.value })}
-                    className="w-full border p-3 rounded-xl text-sm"
-                  />
+  required
+  ref={passwordRef}
+  type="password"
+  autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+  placeholder="Driver Password"
+  className="w-full border p-3 rounded-xl text-sm"
+/>
+
                 </>
               ) : (
                 <>
