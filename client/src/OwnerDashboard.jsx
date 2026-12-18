@@ -148,18 +148,6 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
   };
   
   
-  
-  const handleDeletePassenger = async (passengerId) => {
-    if (!window.confirm('Remove this passenger?')) return;
-    await api.delete(`/passengers/${passengerId}`);
-  };
-  
-  const handleDeleteTrip = async (tripId) => {
-    if (!window.confirm('Delete this trip and all its passengers?')) return;
-    await api.delete(`/trips/${tripId}`);
-    setSelectedTrip(null);
-  };
-  
 
   const handleBulkImport = async (e) => {
     e.preventDefault();
