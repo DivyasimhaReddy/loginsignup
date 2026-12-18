@@ -52,16 +52,21 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
       socket?.on('trip_updated', onTrip);
       
 
+      const selectedTripPassengers = selectedTrip
+      ? passengers.filter((p) => (p.tripId?._id || p.tripId) === selectedTrip._id)
+      : [];
+    
     const filteredPassengers = selectedTripPassengers.filter((p) => {
-        const q = searchQuery.trim().toLowerCase();
-        if (!q) return true;
-        return (
-          p.seatNumber?.toLowerCase().includes(q) ||
-          p.name?.toLowerCase().includes(q) ||
-          p.phone?.toLowerCase().includes(q) ||
-          p.boardingPoint?.toLowerCase().includes(q)
-        );
-      });
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        p.seatNumber?.toLowerCase().includes(q) ||
+        p.name?.toLowerCase().includes(q) ||
+        p.phone?.toLowerCase().includes(q) ||
+        p.boardingPoint?.toLowerCase().includes(q)
+      );
+    });
+    
       
       
 
