@@ -268,6 +268,33 @@ route('put', '/passengers/:id/status', auth, async (req, res) => {
   io.to(`trip_${p.tripId}`).emit('passenger_updated', pop);
   res.json(pop);
 });
+route('delete', '/passengers/:id', auth, async (req, res) => {
+    const p = await Passenger.findByIdAndDelete(req.params.id);
+    if (!p) return res.status(404).json({ message: 'Passenger not found' });
+  
+    io.to(`owner_${p.ownerId}`).emit('passenger_deleted', {
+      _id: p._id,
+      tripId: p.tripId,
+    });
+    if (p.tripId) {
+      io.to(`trip_${p.tripId}`).emit('passenger_deleted', {
+        _id: p._id,
+        tripId: p.tripId,
+      });
+    }
+    res.json({ message: 'Passenger deleted', _id: p._id });
+  });
+  
+  route('delete', '/trips/:id', auth, async (req, res) => {
+    const trip = await Trip.findByIdAndDelete(req.params.id);
+    if (!trip) return res.status(404).json({ message: 'Trip not found' });
+  
+    await Passenger.deleteMany({ tripId: trip._id });
+    io.to(`owner_${trip.ownerId}`).emit('trip_deleted', { _id: trip._id });
+    io.to(`trip_${trip._id}`).emit('trip_deleted', { _id: trip._id });
+    res.json({ message: 'Trip deleted', _id: trip._id });
+  });
+  
 
 const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => console.log(`BusSync Server running on port ${PORT}`));

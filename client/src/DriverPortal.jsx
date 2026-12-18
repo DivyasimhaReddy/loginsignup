@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Bus, History, LogOut, ArrowLeft } from 'lucide-react';
+const [searchQuery, setSearchQuery] = useState('');
+
 
 export default function DriverPortal({ user, socket, api, onLogout }) {
   const [tab, setTab] = useState('buses');
@@ -37,7 +39,28 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
     };
 
     socket?.on('passenger_updated', onPax);
+    socket.on('passenger_deleted', ({ _id }) => {
+        setPassengers((prev) => prev.filter((p) => p._id !== _id));
+      });
+      
+      socket.on('trip_deleted', ({ _id }) => {
+        setTrips((prev) => prev.filter((t) => t._id !== _id));
+        setSelectedTrip((curr) => (curr?._id === _id ? null : curr));
+      });
+      
     socket?.on('trip_updated', onTrip);
+
+    const filteredPassengers = passengers.filter((p) => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return true;
+        return (
+          p.seatNumber?.toLowerCase().includes(q) ||
+          p.name?.toLowerCase().includes(q) ||
+          p.phone?.toLowerCase().includes(q) ||
+          p.boardingPoint?.toLowerCase().includes(q)
+        );
+      });
+      
 
     return () => {
       socket?.off('passenger_updated', onPax);
@@ -232,6 +255,31 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                <div className="relative mb-4">
+  <input
+    type="text"
+    placeholder="Search Seat (L12), Name, or Boarding Point..."
+    onChange={(e) => setSearchQuery(e.target.value)}
+    className="w-full px-4 py-3 pr-16 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-600"
+  />
+  {searchQuery && (
+    <button
+      type="button"
+      onClick={(e) => {
+        setSearchQuery('');
+        e.target.previousSibling.value = '';
+      }}
+      className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-gray-500 hover:text-gray-800"
+    >
+      Clear
+    </button>
+  )}
+</div>
+
+<table className="w-full text-left border-collapse">
+  <thead>
+    <tr className="bg-slate-50 border-b ...">
+
                   <table className="w-full text-left border-collapse">
                     <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
@@ -250,7 +298,9 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                             No passengers listed for this bus yet.
                           </td>
                         </tr>
-                      ) : (
+                      ) : 
+                      
+                      (
                         selectedTripPassengers.map((p) => (
                           <tr key={p._id} className="hover:bg-slate-50">
                             <td className="py-3 px-4 font-bold text-slate-800">{p.seatNumber}</td>
@@ -298,6 +348,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                       )}
                     </tbody>
                   </table>
+
                 </div>
               </div>
             )}
