@@ -289,7 +289,8 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
           .filter(Boolean)
           .map((line) => line.split(','));
       } else {
-        rows = await readXlsxFile(file);
+        const result = await readXlsxFile(file);
+        rows = Array.isArray(result) ? result : (result?.rows || []);
       }
   
       const parsed = parsePassengerRows(rows);
