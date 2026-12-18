@@ -1,10 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Bus, Route, History, LogOut, Plus, ArrowLeft, UserPlus } from 'lucide-react';
 
-
-
 export default function OwnerDashboard({ user, socket, api, onLogout }) {
-    const [editingPassengerId, setEditingPassengerId] = useState(null);
+  const [editingPassengerId, setEditingPassengerId] = useState(null);
   const [tab, setTab] = useState('buses');
   const [trips, setTrips] = useState([]);
   const [passengers, setPassengers] = useState([]);
@@ -35,6 +33,15 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
       );
     };
 
+    const onPaxDeleted = ({ _id }) => {
+      setPassengers((prev) => prev.filter((p) => p._id !== _id));
+    };
+
+    const onTripDeleted = ({ _id }) => {
+      setTrips((prev) => prev.filter((t) => t._id !== _id));
+      setSelectedTripId((curr) => (curr === _id ? null : curr));
+    };
+
     const onTrip = (updatedTrip) => {
       setTrips((prev) =>
         prev.map((x) => (x._id === updatedTrip._id ? updatedTrip : x))
@@ -42,35 +49,14 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
     };
 
     socket?.on('passenger_updated', onPax);
-    socket?.on('passenger_deleted', ({ _id }) => {
-        setPassengers((prev) => prev.filter((p) => p._id !== _id));
-      });
-      
-      socket?.on('trip_deleted', ({ _id }) => {
-        setTrips((prev) => prev.filter((t) => t._id !== _id));
-        setSelectedTrip((curr) => (curr?._id === _id ? null : curr));
-      });
-      
-      socket?.on('trip_updated', onTrip);
-      
-      const selectedTrip = trips.find((t) => t._id === selectedTripId);
+    socket?.on('passenger_deleted', onPaxDeleted);
+    socket?.on('trip_deleted', onTripDeleted);
+    socket?.on('trip_updated', onTrip);
 
-const selectedTripPassengers = passengers.filter(
-  (p) => (p.tripId?._id || p.tripId) === selectedTripId
-);
-
-const filteredPassengers = selectedTripPassengers.filter((p) => {
-  const q = searchQuery.trim().toLowerCase();
-  if (!q) return true;
-  return (
-    p.seatNumber?.toLowerCase().includes(q) ||
-    p.name?.toLowerCase().includes(q) ||
-    p.phone?.toLowerCase().includes(q) ||
-    p.boardingPoint?.toLowerCase().includes(q)
-  );
-});
     return () => {
       socket?.off('passenger_updated', onPax);
+      socket?.off('passenger_deleted', onPaxDeleted);
+      socket?.off('trip_deleted', onTripDeleted);
       socket?.off('trip_updated', onTrip);
     };
   }, [socket, api, user?.ownerId]);
@@ -124,43 +110,56 @@ const filteredPassengers = selectedTripPassengers.filter((p) => {
       e.target.reset();
     }
   };
+
+  const handleStatusChange = async (passengerId, newStatus) => {
+    const updated = await api(`/passengers/${passengerId}/status`, 'PUT', {
+      status: newStatus
+    });
+    if (updated && updated._id) {
+      setPassengers((prev) =>
+        prev.map((p) => (p._id === updated._id ? updated : p))
+      );
+    }
+  };
+
   const handleSavePassengerEdit = async (e, passengerId) => {
     e.preventDefault();
     const formData = new FormData(e.target);
     const payload = {
-      name: formData.get('name').trim(),
-      seatNumber: formData.get('seatNumber').trim().toUpperCase(),
-      phone: formData.get('phone').trim(),
-      boardingPoint: formData.get('boardingPoint').trim(),
+      name: (formData.get('name') || '').toString().trim(),
+      seatNumber: (formData.get('seatNumber') || '').toString().trim().toUpperCase(),
+      phone: (formData.get('phone') || '').toString().trim(),
+      boardingPoint: (formData.get('boardingPoint') || '').toString().trim()
     };
-  
+
     try {
       const updated = await api(`/passengers/${passengerId}`, 'PUT', payload);
-      setPassengers((prev) =>
-        prev.map((p) => (p._id === passengerId ? updated : p))
-      );
-      setEditingPassengerId(null);
+      if (updated && updated._id) {
+        setPassengers((prev) =>
+          prev.map((p) => (p._id === passengerId ? updated : p))
+        );
+        setEditingPassengerId(null);
+      } else {
+        alert(updated?.message || 'Could not save changes.');
+      }
     } catch (err) {
       console.error(err);
       alert('Could not save changes.');
     }
   };
-  
+
   const handleDeletePassenger = async (passengerId) => {
     if (!window.confirm('Remove this passenger?')) return;
     await api(`/passengers/${passengerId}`, 'DELETE');
     setPassengers((prev) => prev.filter((p) => p._id !== passengerId));
   };
-  
+
   const handleDeleteTrip = async (tripId) => {
     if (!window.confirm('Delete this trip and all its passengers?')) return;
     await api(`/trips/${tripId}`, 'DELETE');
     setTrips((prev) => prev.filter((t) => t._id !== tripId));
-    setSelectedTrip(null);
+    setSelectedTripId((curr) => (curr === tripId ? null : curr));
   };
-  
-  
-  
 
   const handleBulkImport = async (e) => {
     e.preventDefault();
@@ -209,7 +208,10 @@ const filteredPassengers = selectedTripPassengers.filter((p) => {
 
   const activeTrips = trips.filter((t) => t.status !== 'Completed');
   const historyTrips = trips.filter((t) => t.status === 'Completed');
-
+  const selectedTrip = trips.find((t) => t._id === selectedTripId);
+  const selectedTripPassengers = passengers.filter(
+    (p) => (p.tripId?._id || p.tripId) === selectedTripId
+  );
 
   const isArrived = (st) => st === 'Arrived' || st === 'Boarded';
 
@@ -275,8 +277,7 @@ const filteredPassengers = selectedTripPassengers.filter((p) => {
       </aside>
 
       <main className="flex-1 p-6 md:p-8 max-w-6xl mx-auto w-full">
-        {loading ? (
-          <div className="text-slate-500 text-sm">Loading trips...</div>
+        {loading ? (          <div className="text-slate-500 text-sm">Loading trips...</div>
         ) : (
           <>
             {tab === 'trips' && (
@@ -461,27 +462,27 @@ const filteredPassengers = selectedTripPassengers.filter((p) => {
                             <p className="text-xs text-slate-500 mt-0.5">Driver: {trip.driverName}</p>
                           )}
 
-                        <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                        <span className="text-slate-600 font-medium">
-                            Passengers: {tripPax.length}
-                        </span>
-                        <div className="flex items-center gap-2">
-                            <span className="text-emerald-700 font-semibold">
-                            Arrived: {arrivedCount} / {tripPax.length}
+                          <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                            <span className="text-slate-600 font-medium">
+                              Passengers: {tripPax.length}
                             </span>
-                            <button
-                            type="button"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeleteTrip(t._id);
-                            }}
-                            className="px-2.5 py-1 text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100"
-                            >
-                            Delete Trip
-                            </button>
-                        </div>
-                        </div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-emerald-700 font-semibold">
+                                Arrived: {arrivedCount} / {tripPax.length}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeleteTrip(trip._id);
+                                }}
 
+                                className="px-2.5 py-1 text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100"
+                              >
+                                Delete Trip
+                              </button>
+                            </div>
+                          </div>
                         </div>
                       );
                     })}
@@ -513,10 +514,19 @@ const filteredPassengers = selectedTripPassengers.filter((p) => {
                       {selectedTrip.driverName ? ` • Driver: ${selectedTrip.driverName}` : ''}
                     </p>
                   </div>
-                  <span className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-bold">
-                    Arrived: {selectedTripPassengers.filter((p) => isArrived(p.status)).length} /{' '}
-                    {selectedTripPassengers.length}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-bold">
+                      Arrived: {selectedTripPassengers.filter((p) => isArrived(p.status)).length} /{' '}
+                      {selectedTripPassengers.length}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTrip(selectedTrip._id)}
+                      className="px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100"
+                    >
+                      Delete Trip
+                    </button>
+                  </div>
                 </div>
 
                 <form
@@ -600,7 +610,7 @@ const filteredPassengers = selectedTripPassengers.filter((p) => {
                         <button
                           type="submit"
                           disabled={bulkLoading}
-                          className="bg-blue-900 hover:bg-blue-800 text-white font-semibold rounded-lg text-xs px-5 py-2"
+                          className="bg-blue-900 hover:bg-blue-800 text-white font-semibold px-4 py-2 rounded-lg text-xs"
                         >
                           {bulkLoading ? 'Importing...' : 'Import All Passengers'}
                         </button>
@@ -619,130 +629,128 @@ const filteredPassengers = selectedTripPassengers.filter((p) => {
                         <th className="py-3 px-4">Boarding Point</th>
                         <th className="py-3 px-4">Live Status</th>
                         <th className="py-3 px-4">Time</th>
-                        <th>ACTIONS</th>
-
+                        <th className="py-3 px-4">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-sm">
                       {selectedTripPassengers.length === 0 ? (
                         <tr>
-                          <td colSpan="6" className="py-8 text-center text-slate-400">
-                            No passengers added to this bus yet.
+                          <td colSpan="7" className="py-8 text-center text-slate-500">
+                            No passengers added yet. Add passengers above.
                           </td>
                         </tr>
                       ) : (
                         selectedTripPassengers.map((p) =>
-                            editingPassengerId === p._id ? (
-                              <tr key={p._id} className="bg-blue-50">
-                                <td colSpan="7" className="p-2">
-                                  <form
-                                    onSubmit={(e) => handleSavePassengerEdit(e, p._id)}
-                                    className="flex flex-wrap gap-2 items-center"
-                                  >
-                                    <input
-                                      name="seatNumber"
-                                      defaultValue={p.seatNumber}
-                                      placeholder="Seat"
-                                      required
-                                      className="w-20 px-2 py-1 border rounded uppercase"
-                                    />
-                                    <input
-                                      name="name"
-                                      defaultValue={p.name}
-                                      placeholder="Name"
-                                      required
-                                      className="flex-1 px-2 py-1 border rounded"
-                                    />
-                                    <input
-                                      name="phone"
-                                      defaultValue={p.phone}
-                                      placeholder="Phone"
-                                      className="w-32 px-2 py-1 border rounded"
-                                    />
-                                    <input
-                                      name="boardingPoint"
-                                      defaultValue={p.boardingPoint}
-                                      placeholder="Boarding Point"
-                                      className="w-36 px-2 py-1 border rounded"
-                                    />
-                                    <button
-                                      type="submit"
-                                      className="px-3 py-1 bg-blue-600 text-white rounded text-sm"
-                                    >
-                                      Save
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setEditingPassengerId(null)}
-                                      className="px-2 py-1 text-gray-600 text-sm"
-                                    >
-                                      Cancel
-                                    </button>
-                                  </form>
-                                </td>
-                              </tr>
-                            ) : (
-                              <tr key={p._id} className="hover:bg-slate-50">
-                                <td className="py-3 px-4 font-bold text-slate-800">{p.seatNumber}</td>
-                                <td className="py-3 px-4 font-medium text-slate-900">{p.name}</td>
-                                <td className="py-3 px-4 text-slate-600">{p.phone || '-'}</td>
-                                <td className="py-3 px-4 text-slate-600">{p.boardingPoint || '-'}</td>
-                                <td className="py-3 px-4">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span
-                                      className={`px-2.5 py-1 rounded-full text-xs font-semibold ${badge(
-                                        p.status
-                                      )}`}
-                                    >
-                                      {p.status || 'Pending'}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleStatusChange(p._id, 'Arrived')}
-                                      className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition ${
-                                        p.status === 'Arrived'
-                                          ? 'bg-emerald-600 text-white border-emerald-600'
-                                          : 'bg-white text-emerald-700 border-emerald-300 hover:bg-emerald-50'
-                                      }`}
-                                    >
-                                      Arrive
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleStatusChange(p._id, 'Not Arrived')}
-                                      className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition ${
-                                        p.status === 'Not Arrived'
-                                          ? 'bg-red-600 text-white border-red-600'
-                                          : 'bg-white text-red-700 border-red-300 hover:bg-red-50'
-                                      }`}
-                                    >
-                                      Not Arrived
-                                    </button>
-                                  </div>
-                                </td>
-                                <td className="py-3 px-4 text-xs text-slate-500">
-                                  {p.boardedAt ? new Date(p.boardedAt).toLocaleTimeString() : '-'}
-                                </td>
-                                <td className="py-3 px-4 space-x-2">
+                          editingPassengerId === p._id ? (
+                            <tr key={p._id} className="bg-blue-50/60">
+                              <td colSpan="7" className="p-3">
+                                <form
+                                  onSubmit={(e) => handleSavePassengerEdit(e, p._id)}
+                                  className="flex flex-wrap gap-2 items-center"
+                                >
+                                  <input
+                                    name="seatNumber"
+                                    defaultValue={p.seatNumber}
+                                    placeholder="Seat"
+                                    required
+                                    className="w-20 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs uppercase bg-white"
+                                  />
+                                  <input
+                                    name="name"
+                                    defaultValue={p.name}
+                                    placeholder="Name"
+                                    required
+                                    className="flex-1 min-w-[140px] px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
+                                  />
+                                  <input
+                                    name="phone"
+                                    defaultValue={p.phone}
+                                    placeholder="Phone"
+                                    className="w-32 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
+                                  />
+                                  <input
+                                    name="boardingPoint"
+                                    defaultValue={p.boardingPoint}
+                                    placeholder="Boarding Point"
+                                    className="w-36 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
+                                  />
                                   <button
-                                    type="button"
-                                    onClick={() => setEditingPassengerId(p._id)}
-                                    className="text-blue-600 hover:underline text-sm"
+                                    type="submit"
+                                    className="px-3 py-1.5 bg-blue-900 text-white rounded-lg text-xs font-semibold hover:bg-blue-800"
                                   >
-                                    Edit
+                                    Save
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => handleDeletePassenger(p._id)}
-                                    className="text-red-600 hover:underline text-sm"
+                                    onClick={() => setEditingPassengerId(null)}
+                                    className="px-2.5 py-1.5 text-slate-600 text-xs font-medium hover:underline"
                                   >
-                                    Delete
+                                    Cancel
                                   </button>
-                                </td>
-                              </tr>
-                            )
+                                </form>
+                              </td>
+                            </tr>
+                          ) : (
+                            <tr key={p._id} className="hover:bg-slate-50">
+                              <td className="py-3 px-4 font-bold text-slate-800">{p.seatNumber}</td>
+                              <td className="py-3 px-4 font-medium text-slate-900">{p.name}</td>
+                              <td className="py-3 px-4 text-slate-600">{p.phone || '-'}</td>
+                              <td className="py-3 px-4 text-slate-600">{p.boardingPoint || '-'}</td>
+                              <td className="py-3 px-4">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span
+                                    className={`px-2.5 py-1 rounded-full text-xs font-semibold ${badge(
+                                      p.status
+                                    )}`}
+                                  >
+                                    {p.status || 'Pending'}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStatusChange(p._id, 'Arrived')}
+                                    className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition ${
+                                      p.status === 'Arrived'
+                                        ? 'bg-emerald-600 text-white border-emerald-600'
+                                        : 'bg-white text-emerald-700 border-emerald-300 hover:bg-emerald-50'
+                                    }`}
+                                  >
+                                    Arrive
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStatusChange(p._id, 'Not Arrived')}
+                                    className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition ${
+                                      p.status === 'Not Arrived'
+                                        ? 'bg-red-600 text-white border-red-600'
+                                        : 'bg-white text-red-700 border-red-300 hover:bg-red-50'
+                                    }`}
+                                  >
+                                    Not Arrived
+                                  </button>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 text-xs text-slate-500">
+                                {p.boardedAt ? new Date(p.boardedAt).toLocaleTimeString() : '-'}
+                              </td>
+                              <td className="py-3 px-4 space-x-3 text-xs font-semibold">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingPassengerId(p._id)}
+                                  className="text-blue-700 hover:underline"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeletePassenger(p._id)}
+                                  className="text-red-600 hover:underline"
+                                >
+                                  Delete
+                                </button>
+                              </td>
+                            </tr>
                           )
-                          
+                        )
                       )}
                     </tbody>
                   </table>
@@ -765,12 +773,8 @@ const filteredPassengers = selectedTripPassengers.filter((p) => {
                       const tripPax = passengers.filter(
                         (p) => (p.tripId?._id || p.tripId) === trip._id
                       );
-                      const arrivedCount = tripPax.filter(
-                        (p) => p.status === 'Arrived' || p.status === 'Boarded'
-                      ).length;
-                      const notArrivedCount = tripPax.filter(
-                        (p) => p.status !== 'Arrived' && p.status !== 'Boarded'
-                      ).length;
+                      const arrivedCount = tripPax.filter((p) => isArrived(p.status)).length;
+                      const notArrivedCount = tripPax.filter((p) => !isArrived(p.status)).length;
 
                       return (
                         <div

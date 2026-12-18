@@ -1,10 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Bus, History, LogOut, ArrowLeft } from 'lucide-react';
 
-
-
 export default function DriverPortal({ user, socket, api, onLogout }) {
-    const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [tab, setTab] = useState('buses');
   const [trips, setTrips] = useState([]);
   const [passengers, setPassengers] = useState([]);
@@ -33,6 +31,15 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
       );
     };
 
+    const onPaxDeleted = ({ _id }) => {
+      setPassengers((prev) => prev.filter((p) => p._id !== _id));
+    };
+
+    const onTripDeleted = ({ _id }) => {
+      setTrips((prev) => prev.filter((t) => t._id !== _id));
+      setSelectedTripId((curr) => (curr === _id ? null : curr));
+    };
+
     const onTrip = (updatedTrip) => {
       setTrips((prev) =>
         prev.map((x) => (x._id === updatedTrip._id ? updatedTrip : x))
@@ -40,40 +47,14 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
     };
 
     socket?.on('passenger_updated', onPax);
-    socket?.on('passenger_deleted', ({ _id }) => {
-        setPassengers((prev) => prev.filter((p) => p._id !== _id));
-      });
-      
-      socket?.on('trip_deleted', ({ _id }) => {
-        setTrips((prev) => prev.filter((t) => t._id !== _id));
-        setSelectedTrip((curr) => (curr?._id === _id ? null : curr));
-      });
-      
-      socket?.on('trip_updated', onTrip);
-      
-
-      const selectedTripPassengers = selectedTrip
-      ? passengers.filter((p) => (p.tripId?._id || p.tripId) === selectedTrip._id)
-      : [];
-    
-    const filteredPassengers = selectedTripPassengers.filter((p) => {
-      const q = searchQuery.trim().toLowerCase();
-      if (!q) return true;
-      return (
-        p.seatNumber?.toLowerCase().includes(q) ||
-        p.name?.toLowerCase().includes(q) ||
-        p.phone?.toLowerCase().includes(q) ||
-        p.boardingPoint?.toLowerCase().includes(q)
-      );
-    });
-    
-      
-      
-
-
+    socket?.on('passenger_deleted', onPaxDeleted);
+    socket?.on('trip_deleted', onTripDeleted);
+    socket?.on('trip_updated', onTrip);
 
     return () => {
       socket?.off('passenger_updated', onPax);
+      socket?.off('passenger_deleted', onPaxDeleted);
+      socket?.off('trip_deleted', onTripDeleted);
       socket?.off('trip_updated', onTrip);
     };
   }, [socket, api, user?.ownerId]);
@@ -98,6 +79,10 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
   const activeTrips = trips.filter((t) => t.status !== 'Completed');
   const historyTrips = trips.filter((t) => t.status === 'Completed');
   const selectedTrip = trips.find((t) => t._id === selectedTripId);
+  const selectedTripPassengers = passengers.filter(
+    (p) => (p.tripId?._id || p.tripId) === selectedTripId
+  );
+
   const filteredPassengers = selectedTripPassengers.filter((p) => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
@@ -108,7 +93,6 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
       p.boardingPoint?.toLowerCase().includes(q)
     );
   });
-  
 
   const isArrived = (st) => st === 'Arrived' || st === 'Boarded';
 
@@ -118,7 +102,6 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
     if (st === 'Cancelled') return 'bg-slate-200 text-slate-600';
     return 'bg-amber-100 text-amber-800';
   };
-
 
   const navItems = [
     { id: 'buses', label: 'Buses', icon: Bus },
@@ -202,7 +185,10 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                       return (
                         <div
                           key={trip._id}
-                          onClick={() => setSelectedTripId(trip._id)}
+                          onClick={() => {
+                            setSelectedTripId(trip._id);
+                            setSearchQuery('');
+                          }}
                           className="bg-white border border-slate-200 hover:border-emerald-500 rounded-xl p-5 shadow-sm cursor-pointer transition"
                         >
                           <div className="flex items-center justify-between mb-3">
@@ -246,7 +232,10 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
             {tab === 'buses' && selectedTrip && (
               <div>
                 <button
-                  onClick={() => setSelectedTripId(null)}
+                  onClick={() => {
+                    setSelectedTripId(null);
+                    setSearchQuery('');
+                  }}
                   className="flex items-center gap-2 text-sm text-slate-600 hover:text-emerald-700 font-medium mb-4"
                 >
                   <ArrowLeft className="w-4 h-4" />
@@ -277,7 +266,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                     type="text"
                     placeholder="Search Seat (L12), Name, or Boarding Point..."
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full px-4 py-3 pr-16 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    className="w-full px-4 py-3 pr-16 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   />
                   {searchQuery && (
                     <button
@@ -363,7 +352,6 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                     </tbody>
                   </table>
                 </div>
-
               </div>
             )}
 
@@ -377,17 +365,13 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                     No completed trips in history yet.
                   </div>
                 ) : (
-                    <div className="space-y-3">
+                  <div className="space-y-3">
                     {historyTrips.map((trip) => {
                       const tripPax = passengers.filter(
                         (p) => (p.tripId?._id || p.tripId) === trip._id
                       );
-                      const arrivedCount = tripPax.filter(
-                        (p) => p.status === 'Arrived' || p.status === 'Boarded'
-                      ).length;
-                      const notArrivedCount = tripPax.filter(
-                        (p) => p.status !== 'Arrived' && p.status !== 'Boarded'
-                      ).length;
+                      const arrivedCount = tripPax.filter((p) => isArrived(p.status)).length;
+                      const notArrivedCount = tripPax.filter((p) => !isArrived(p.status)).length;
 
                       return (
                         <div
@@ -424,7 +408,6 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                       );
                     })}
                   </div>
-
                 )}
               </div>
             )}
