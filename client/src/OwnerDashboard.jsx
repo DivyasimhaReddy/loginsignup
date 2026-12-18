@@ -120,17 +120,31 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
     };
   
     try {
-      const res = await api.put(`/passengers/${passengerId}`, payload);
-      const updated = res.data || res;
-  
+      const updated = await api(`/passengers/${passengerId}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
       setPassengers((prev) =>
         prev.map((p) => (p._id === passengerId ? updated : p))
       );
       setEditingPassengerId(null);
     } catch (err) {
       console.error(err);
-      alert('Could not save changes. Check console for details.');
+      alert('Could not save changes.');
     }
+  };
+  
+  const handleDeletePassenger = async (passengerId) => {
+    if (!window.confirm('Remove this passenger?')) return;
+    await api(`/passengers/${passengerId}`, { method: 'DELETE' });
+    setPassengers((prev) => prev.filter((p) => p._id !== passengerId));
+  };
+  
+  const handleDeleteTrip = async (tripId) => {
+    if (!window.confirm('Delete this trip and all its passengers?')) return;
+    await api(`/trips/${tripId}`, { method: 'DELETE' });
+    setTrips((prev) => prev.filter((t) => t._id !== tripId));
+    setSelectedTrip(null);
   };
   
   
