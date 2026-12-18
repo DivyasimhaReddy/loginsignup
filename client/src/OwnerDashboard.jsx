@@ -288,10 +288,17 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
           .map((line) => line.trim())
           .filter(Boolean)
           .map((line) => line.split(','));
-      } else {
+      }       } else {
         const result = await readXlsxFile(file);
-        rows = Array.isArray(result) ? result : (result?.rows || []);
+        const rawRows = Array.isArray(result) ? result : (result?.rows || []);
+        if (rawRows.length > 0 && !Array.isArray(rawRows[0]) && typeof rawRows[0] === 'object') {
+          const headers = Object.keys(rawRows[0]);
+          rows = [headers, ...rawRows.map((obj) => headers.map((h) => obj[h]))];
+        } else {
+          rows = rawRows;
+        }
       }
+
   
       const parsed = parsePassengerRows(rows);
       await submitParsedPassengers(parsed);
