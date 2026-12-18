@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Bus, Route, History, LogOut, Plus, ArrowLeft, UserPlus } from 'lucide-react';
-import readXlsxFile from 'read-excel-file';
+import readXlsxFile from 'read-excel-file/browser';
+
 
 
 export default function OwnerDashboard({ user, socket, api, onLogout }) {
