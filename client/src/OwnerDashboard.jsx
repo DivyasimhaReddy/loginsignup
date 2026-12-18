@@ -120,18 +120,8 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
     };
   
     try {
-      const token = localStorage.getItem('token');
-      const res = await fetch(`/api/passengers/${passengerId}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
-  
-      if (!res.ok) throw new Error('Failed to update passenger');
-      const updated = await res.json();
+      const res = await api.put(`/passengers/${passengerId}`, payload);
+      const updated = res.data || res;
   
       setPassengers((prev) =>
         prev.map((p) => (p._id === passengerId ? updated : p))
@@ -142,6 +132,7 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
       alert('Could not save changes. Check console for details.');
     }
   };
+  
   
   
   const handleDeletePassenger = async (passengerId) => {
