@@ -217,14 +217,15 @@ export default function App() {
                     onChange={(e) => setForm({ ...form, ownerCode: e.target.value.toUpperCase() })}
                     className="w-full border border-emerald-300 bg-emerald-50/40 p-3 rounded-xl text-sm uppercase font-semibold"
                   />
-                  <input
+                 <input
                         required
                         name="password"
                         type="password"
-                        autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
-                        placeholder="Driver Password"
+                        autoComplete="new-password"
+                        placeholder="Password"
                         className="w-full border p-3 rounded-xl text-sm"
                         />
+
 
                 </>
               ) : (
@@ -263,14 +264,15 @@ export default function App() {
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
                     className="w-full border p-3 rounded-xl text-sm"
                   />
-                  <input
+                                    <input
                     required
+                    name="password"
                     type="password"
+                    autoComplete="new-password"
                     placeholder="Password"
-                    value={form.password}
-                    onChange={(e) => setForm({ ...form, password: e.target.value })}
                     className="w-full border p-3 rounded-xl text-sm"
                   />
+
                 </>
               )}
 
