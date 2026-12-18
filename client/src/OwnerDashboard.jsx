@@ -167,48 +167,80 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
   const parsePassengerRows = (rows) => {
     if (!Array.isArray(rows) || rows.length === 0) return [];
 
-    // 1. Check if first row contains headers (RedBus, AbhiBus, Excel, etc.)
-    const firstRow = rows[0].map((cell) => String(cell || '').trim().toLowerCase());
-    const nameIdx = firstRow.findIndex((h) => h.includes('name') || h.includes('passenger') || h.includes('pax'));
-    const seatIdx = firstRow.findIndex((h) => h.includes('seat'));
-    const phoneIdx = firstRow.findIndex((h) => h.includes('phone') || h.includes('mobile') || h.includes('contact') || h.includes('mob'));
-    const boardIdx = firstRow.findIndex((h) => h.includes('board') || h.includes('pickup') || h.includes('point') || h.includes('stage'));
+    // 1. Clean all cells & drop completely empty rows
+    const nonEmptyRows = rows
+      .map((r) => (Array.isArray(r) ? r : Object.values(r || {})).map((c) => String(c ?? '').trim()))
+      .filter((r) => r.some((cell) => cell !== ''));
 
-    const hasHeader = nameIdx !== -1 || seatIdx !== -1;
-    const dataRows = hasHeader ? rows.slice(1) : rows;
+    if (nonEmptyRows.length === 0) return [];
 
-    const isPhone = (val) => /^(\+91[\s-]?)?[6-9]\d{9}$/.test(val.replace(/[\s-]/g, ''));
-    const isSeat = (val) => /^[A-Za-z]{0,2}\d{1,2}[A-Za-z]?$/.test(val) && val.length <= 4;
-    const isSerialNo = (val, index) => /^\d{1,2}$/.test(val) && Number(val) === index + 1;
+    // 2. Scan the first 10 rows to find a header row (skips report title/date banners at the top)
+    const headerKeywords = {
+      name: /^(passenger\s*)?(full\s*)?name$|^pax(\s*name)?$|^traveller|^customer|^guest/i,
+      seat: /^seat(\s*(no|num|number))?$|^berth(\s*no)?$|^coach|^slot/i,
+      phone: /^(phone|mobile|contact|cell|tel|whatsapp)(\s*(no|num|number))?$/i,
+      board: /^(boarding|pickup|pick\s*up|stop|point|location|from|source|stage)(\s*(point|stop|location))?$/i,
+    };
+
+    let headerRowIndex = -1;
+    let nameIdx = -1;
+    let seatIdx = -1;
+    let phoneIdx = -1;
+    let boardIdx = -1;
+
+    for (let i = 0; i < Math.min(nonEmptyRows.length, 10); i++) {
+      const candidate = nonEmptyRows[i];
+      let n = -1, s = -1, p = -1, b = -1;
+      candidate.forEach((cell, idx) => {
+        const clean = cell.replace(/[_.:#-]/g, ' ').trim();
+        if (n === -1 && headerKeywords.name.test(clean)) n = idx;
+        else if (s === -1 && headerKeywords.seat.test(clean)) s = idx;
+        else if (p === -1 && headerKeywords.phone.test(clean)) p = idx;
+        else if (b === -1 && headerKeywords.board.test(clean)) b = idx;
+      });
+      // Require at least 2 recognized headers to treat this row as the header row
+      const matchedCount = [n, s, p, b].filter((x) => x !== -1).length;
+      if (matchedCount >= 2) {
+        headerRowIndex = i;
+        nameIdx = n;
+        seatIdx = s;
+        phoneIdx = p;
+        boardIdx = b;
+        break;
+      }
+    }
+
+    const dataRows = headerRowIndex !== -1 ? nonEmptyRows.slice(headerRowIndex + 1) : nonEmptyRows;
+
+    // 3. Flexible cell pattern detectors (works in ANY column order when headers are missing or partial)
+    const isPhone = (val) => {
+      const digits = val.replace(/[^\d]/g, '');
+      return digits.length >= 8 && digits.length <= 13 && !/^(19|20)\d{2}$/.test(digits);
+    };
+    const isSeat = (val) =>
+      /^[A-Za-z]{0,5}[-/\s]?\d{1,3}[A-Za-z]{0,2}$/.test(val) && val.length <= 8;
+    const isSerialNo = (val, index) => /^\d{1,3}$/.test(val) && Number(val) === index + 1;
 
     return dataRows
-      .map((cols, rowIndex) => {
-        const cleanCols = cols.map((c) => String(c || '').trim()).filter(Boolean);
-        if (cleanCols.length < 2) return null;
+      .map((rawCols, rowIndex) => {
+        const cleanCols = rawCols.filter(Boolean);
+        if (cleanCols.length === 0) return null;
 
-        if (hasHeader) {
-          const rawCols = cols.map((c) => String(c || '').trim());
-          return {
-            name: nameIdx !== -1 ? rawCols[nameIdx] || '' : '',
-            seatNumber: seatIdx !== -1 ? (rawCols[seatIdx] || '').toUpperCase() : '',
-            phone: phoneIdx !== -1 ? rawCols[phoneIdx] || '' : '',
-            boardingPoint: boardIdx !== -1 ? rawCols[boardIdx] || '' : '',
-          };
-        }
+        let name = nameIdx !== -1 ? rawCols[nameIdx] || '' : '';
+        let seatNumber = seatIdx !== -1 ? (rawCols[seatIdx] || '').toUpperCase() : '';
+        let phone = phoneIdx !== -1 ? rawCols[phoneIdx] || '' : '';
+        let boardingPoint = boardIdx !== -1 ? rawCols[boardIdx] || '' : '';
 
-        // Smart headerless pattern detection (works in any column order)
-        let name = '';
-        let seatNumber = '';
-        let phone = '';
-        let boardingPoint = '';
+        // Fill any undetected fields using smart pattern detection across remaining columns
+        const usedIndices = new Set([nameIdx, seatIdx, phoneIdx, boardIdx].filter((i) => i !== -1));
         const textFields = [];
 
-        cleanCols.forEach((cell, colIndex) => {
-          if (colIndex === 0 && isSerialNo(cell, rowIndex) && cleanCols.length > 3) {
-            return; // Skip leading S.No column
-          }
+        rawCols.forEach((cell, colIndex) => {
+          if (!cell || usedIndices.has(colIndex)) return;
+          if (colIndex === 0 && isSerialNo(cell, rowIndex) && cleanCols.length > 2) return;
+
           if (!phone && isPhone(cell)) {
-            phone = cell.replace(/[\s-]/g, '');
+            phone = cell;
           } else if (!seatNumber && isSeat(cell)) {
             seatNumber = cell.toUpperCase();
           } else {
@@ -216,23 +248,22 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
           }
         });
 
-        if (textFields.length === 1) {
-          name = textFields[0];
-        } else if (textFields.length >= 2) {
-          const boardPattern = /(stop|stand|circle|road|x road|junction|metro|flyover|gate|nagar|colony|pet|pally|guda|abad)/i;
-          if (boardPattern.test(textFields[0]) && !boardPattern.test(textFields[1])) {
-            boardingPoint = textFields[0];
-            name = textFields[1];
-          } else {
-            name = textFields[0];
-            boardingPoint = textFields[1];
-          }
-        }
+        if (!name && textFields.length > 0) name = textFields.shift();
+        if (!boardingPoint && textFields.length > 0) boardingPoint = textFields.join(', ');
 
-        return { name, seatNumber, phone, boardingPoint };
+        // If row only had a single text cell (e.g. a name list), still accept it
+        if (!name && !seatNumber) return null;
+
+        return {
+          name: name || `Passenger ${rowIndex + 1}`,
+          seatNumber: seatNumber || `S${rowIndex + 1}`,
+          phone: phone || 'N/A',
+          boardingPoint: boardingPoint || 'Main Stop',
+        };
       })
-      .filter((p) => p && p.name && p.seatNumber);
+      .filter(Boolean);
   };
+
 
   const submitParsedPassengers = async (parsed, formElement = null) => {
     if (!selectedTripId || parsed.length === 0) {
