@@ -248,12 +248,24 @@ route('post', '/passengers/bulk', auth, async (req, res) => {
     }
   });
   
-route('put', '/passengers/:id', auth, async (req, res) => {
-  const p = await popPax(Passenger.findByIdAndUpdate(req.params.id, req.body, { new: true }));
-  io.to(`owner_${p.ownerId}`).emit('passenger_updated', p);
-  if (p.tripId?._id) io.to(`trip_${p.tripId._id}`).emit('passenger_updated', p);
-  res.json(p);
-});
+  route('put', '/passengers/:id', auth, async (req, res) => {
+    const p = await Passenger.findById(req.params.id);
+    if (!p) return res.status(404).json({ message: 'Passenger not found' });
+  
+    if (req.body.name !== undefined) p.name = req.body.name;
+    if (req.body.seatNumber !== undefined) p.seatNumber = req.body.seatNumber;
+    if (req.body.phone !== undefined) p.phone = req.body.phone;
+    if (req.body.boardingPoint !== undefined) p.boardingPoint = req.body.boardingPoint;
+  
+    await p.save();
+    const pop = await popPax(Passenger.findById(p._id));
+    io.to(`owner_${p.ownerId}`).emit('passenger_updated', pop);
+    if (p.tripId?._id || p.tripId) {
+      io.to(`trip_${p.tripId._id || p.tripId}`).emit('passenger_updated', pop);
+    }
+    res.json(pop);
+  });
+  
 
 route('put', '/passengers/:id/status', auth, async (req, res) => {
   const p = await Passenger.findById(req.params.id);

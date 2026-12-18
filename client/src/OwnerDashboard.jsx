@@ -112,14 +112,37 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
   const handleSavePassengerEdit = async (e, passengerId) => {
     e.preventDefault();
     const formData = new FormData(e.target);
-    await api.put(`/passengers/${passengerId}`, {
+    const payload = {
       name: formData.get('name').trim(),
       seatNumber: formData.get('seatNumber').trim().toUpperCase(),
       phone: formData.get('phone').trim(),
       boardingPoint: formData.get('boardingPoint').trim(),
-    });
-    setEditingPassengerId(null);
+    };
+  
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch(`/api/passengers/${passengerId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+  
+      if (!res.ok) throw new Error('Failed to update passenger');
+      const updated = await res.json();
+  
+      setPassengers((prev) =>
+        prev.map((p) => (p._id === passengerId ? updated : p))
+      );
+      setEditingPassengerId(null);
+    } catch (err) {
+      console.error(err);
+      alert('Could not save changes. Check console for details.');
+    }
   };
+  
   
   const handleDeletePassenger = async (passengerId) => {
     if (!window.confirm('Remove this passenger?')) return;
