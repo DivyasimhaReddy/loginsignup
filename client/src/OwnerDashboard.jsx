@@ -314,19 +314,18 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
             .filter(Boolean)
             .map((line) => line.split(','));
         } else {
-          const result = await readXlsxFile(file);
-          if (Array.isArray(result)) {
-            rows = result;
-          } else if (Array.isArray(result?.data)) {
-            rows = result.data;
-          } else if (Array.isArray(result?.rows)) {
-            rows = result.rows;
-          } else if (Array.isArray(result?.[0]?.data)) {
-            rows = result[0].data;
-          } else {
-            rows = [];
-          }
-        }
+            const result = await readXlsxFile(file);
+            if (Array.isArray(result?.[0]?.data)) {
+              rows = result[0].data;
+            } else if (Array.isArray(result?.data)) {
+              rows = result.data;
+            } else if (Array.isArray(result?.rows)) {
+              rows = result.rows;
+            } else if (Array.isArray(result)) {
+              rows = result;
+            } else {
+              rows = [];
+            }
   
         const parsed = parsePassengerRows(rows);
         await submitParsedPassengers(parsed);
