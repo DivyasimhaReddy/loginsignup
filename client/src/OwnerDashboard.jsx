@@ -318,51 +318,50 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row">
-      <aside className="w-full md:w-64 bg-blue-950 text-white flex flex-col justify-between shrink-0">
-        <div>
-          <div className="p-5 border-b border-blue-900 flex items-center gap-3">
-            <div className="bg-blue-600 p-2 rounded-lg">
-              <Bus className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <h1 className="font-bold text-lg leading-tight">BusSync</h1>
-              <p className="text-xs text-blue-300 font-semibold">
-                {user?.name} {user?.ownerCode ? `• ID: ${user.ownerCode}` : ''}
-              </p>
-            </div>
+            <aside className="w-full md:w-64 bg-blue-950 text-white flex flex-col shrink-0">
+        <div className="p-5 border-b border-blue-900 flex items-center gap-3">
+          <div className="bg-blue-600 p-2 rounded-lg">
+            <Bus className="w-6 h-6 text-white" />
           </div>
-
-          <nav className="p-3 space-y-1">
-            {navItems.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                onClick={() => {
-                  setTab(id);
-                  if (id !== 'buses') setSelectedTripId(null);
-                }}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition ${
-                  tab === id
-                    ? 'bg-blue-600 text-white'
-                    : 'text-blue-200 hover:bg-blue-900/60 hover:text-white'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                {label}
-              </button>
-            ))}
-          </nav>
+          <div>
+            <h1 className="font-bold text-lg leading-tight">BusSync</h1>
+            <p className="text-xs text-blue-300 font-semibold">
+              {user?.name} {user?.ownerCode ? `• ID: ${user.ownerCode}` : ''}
+            </p>
+          </div>
         </div>
 
-        <div className="p-4 border-t border-blue-900">
-          <button
-            onClick={onLogout}
-            className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-blue-200 hover:text-white hover:bg-blue-900/60 rounded-lg transition"
-          >
-            <LogOut className="w-4 h-4" />
-            Sign Out
-          </button>
-        </div>
+        <nav className="p-3 space-y-1">
+          {navItems.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              onClick={() => {
+                setTab(id);
+                if (id !== 'buses') setSelectedTripId(null);
+              }}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition ${
+                tab === id
+                  ? 'bg-blue-600 text-white'
+                  : 'text-blue-200 hover:bg-blue-900/60 hover:text-white'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {label}
+            </button>
+          ))}
+
+          <div className="pt-2 mt-2 border-t border-blue-900">
+            <button
+              onClick={onLogout}
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-blue-200 hover:text-white hover:bg-blue-900/60 transition"
+            >
+              <LogOut className="w-4 h-4" />
+              Sign Out
+            </button>
+          </div>
+        </nav>
       </aside>
+
 
       <main className="flex-1 p-6 md:p-8 max-w-6xl mx-auto w-full">
         {loading ? (          <div className="text-slate-500 text-sm">Loading trips...</div>
