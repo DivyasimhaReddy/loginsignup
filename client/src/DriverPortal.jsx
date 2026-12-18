@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Bus, History, LogOut, ArrowLeft } from 'lucide-react';
-const [searchQuery, setSearchQuery] = useState('');
+
 
 
 export default function DriverPortal({ user, socket, api, onLogout }) {
+    const [searchQuery, setSearchQuery] = useState('');
   const [tab, setTab] = useState('buses');
   const [trips, setTrips] = useState([]);
   const [passengers, setPassengers] = useState([]);

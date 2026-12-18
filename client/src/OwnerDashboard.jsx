@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Bus, Route, History, LogOut, Plus, ArrowLeft, UserPlus } from 'lucide-react';
-const [editingPassengerId, setEditingPassengerId] = useState(null);
+
 
 
 export default function OwnerDashboard({ user, socket, api, onLogout }) {
+    const [editingPassengerId, setEditingPassengerId] = useState(null);
   const [tab, setTab] = useState('buses');
   const [trips, setTrips] = useState([]);
   const [passengers, setPassengers] = useState([]);
