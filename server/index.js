@@ -24,6 +24,25 @@ const io = new Server(server, { cors: { origin: '*', methods: ['GET', 'POST', 'P
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 
+// Strip MongoDB operator keys ($ / .) from incoming payloads to prevent NoSQL injection
+const sanitize = (obj) => {
+  if (!obj || typeof obj !== 'object') return obj;
+  if (Array.isArray(obj)) return obj.map(sanitize);
+  const clean = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (!k.startsWith('$') && !k.includes('.')) {
+      clean[k] = sanitize(v);
+    }
+  }
+  return clean;
+};
+
+app.use((req, _res, next) => {
+  if (req.body) req.body = sanitize(req.body);
+  if (req.query) req.query = sanitize(req.query);
+  next();
+});
+
 const JWT_SECRET = process.env.JWT_SECRET || 'bussync_secret_2026';
 mongoose.connect(process.env.MONGO_URI).then(() => console.log('MongoDB Connected')).catch(console.error);
 
@@ -263,7 +282,9 @@ route('put', '/trips/:id/status', auth, ownerOnly, async (req, res) => {
 
 // PASSENGERS (Filtered strictly by ownerId + real-time Socket.IO updates)
 const popPax = (q) =>
-  q.populate('markedByDriverId', 'name').populate('tripId', 'source destination departureDate departureTime');
+  q
+    .populate('markedByDriverId', 'name')
+    .populate('tripId', 'source destination departureDate departureTime busNumber busDetails');
 
 route('get', '/passengers', auth, async (req, res) => {
   const filter = { ownerId: req.user.ownerId, ...(req.query.tripId ? { tripId: req.query.tripId } : {}) };
@@ -295,7 +316,7 @@ route('post', '/passengers/bulk', auth, ownerOnly, async (req, res) => {
   try {
     const { tripId, passengers: list } = req.body;
     if (!tripId || !Array.isArray(list) || list.length === 0) {
-        return res.status(400).json({ message: 'Provide tripId and at least one passenger' });
+      return res.status(400).json({ message: 'Provide tripId and at least one passenger' });
     }
 
     const trip = await Trip.findOne({ _id: tripId, ownerId: req.user.ownerId });
