@@ -441,7 +441,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                               (p) => (p.tripId?._id || p.tripId) === trip._id
                             );
                             const arrivedCount = tripPax.filter((p) => isArrived(p.status)).length;
-                            const arrivedCount = tripPax.filter((p) => isArrived(p.status)).length;
+                           
                             const pendingCount = tripPax.filter((p) => isPending(p.status)).length;
       
                             return (
