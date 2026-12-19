@@ -281,374 +281,253 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
     setBulkLoading(false);
 
     if (Array.isArray(createdList)) {
-        const activeTrips = trips.filter((t) => t.status !== 'Completed');
-        const historyTrips = trips.filter((t) => t.status === 'Completed');
-        const activeTripIds = new Set(activeTrips.map((t) => t._id));
-      
-        const isArrived = (st) => st === 'Arrived' || st === 'Boarded';
-        const isNotArrived = (st) => st === 'Not Arrived' || st === 'Not Boarded';
-        const isPending = (st) => !isArrived(st) && !isNotArrived(st) && st !== 'Cancelled';
-      
-        const sortBySeat = (list) =>
-          [...list].sort((a, b) =>
-            String(a.seatNumber || '').localeCompare(String(b.seatNumber || ''), undefined, {
-              numeric: true,
-              sensitivity: 'base'
-            })
-          );
-      
-        const selectedTrip = trips.find((t) => t._id === selectedTripId);
-        const selectedTripPassengers = sortBySeat(
-          passengers.filter((p) => (p.tripId?._id || p.tripId) === selectedTripId)
-        );
-        const pendingTripPassengers = selectedTripPassengers.filter((p) => isPending(p.status));
-      
-        const activePassengers = passengers.filter((p) =>
-          activeTripIds.has(p.tripId?._id || p.tripId)
-        );
-        const arrivedPassengers = sortBySeat(activePassengers.filter((p) => isArrived(p.status)));
-        const notArrivedPassengers = sortBySeat(activePassengers.filter((p) => isNotArrived(p.status)));
-      
-        const badge = (st) => {
-          if (isArrived(st)) return 'bg-emerald-100 text-emerald-800';
-          if (isNotArrived(st)) return 'bg-red-100 text-red-800';
-          if (st === 'Cancelled') return 'bg-slate-200 text-slate-600';
-          return 'bg-amber-100 text-amber-800';
-        };
-      
-        const navItems = [
-          { id: 'trips', label: 'Trips', icon: Route },
-          { id: 'buses', label: 'Buses', icon: Bus },
-          { id: 'history', label: 'Trip History', icon: History },
-          { id: 'arrived', label: 'Arrived', icon: CheckCircle2, count: arrivedPassengers.length },
-          { id: 'not-arrived', label: 'Not Arrived', icon: XCircle, count: notArrivedPassengers.length }
-        ];
-      
-        const renderStatusTab = (title, subtitle, mode) => {
-          const statusPredicate = mode === 'arrived' ? isArrived : isNotArrived;
-      
-          if (!selectedTrip) {
-            return (
-              <div>
-                <div className="flex items-center justify-between mb-6">
-                  <div>
-                    <h2 className="text-2xl font-bold text-slate-900">{title} — Select a Bus</h2>
-                    <p className="text-sm text-slate-500">{subtitle}</p>
-                  </div>
-                  <button
-                    onClick={() => setTab('trips')}
-                    className="bg-blue-900 hover:bg-blue-800 text-white text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-2"
-                  >
-                    <Plus className="w-4 h-4" />
-                    New Trip
-                  </button>
-                </div>
-      
-                {activeTrips.length === 0 ? (
-                  <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
-                    <p className="text-slate-500 text-sm mb-4">No active trips yet.</p>
-                    <button
-                      onClick={() => setTab('trips')}
-                      className="bg-blue-900 text-white text-sm font-medium px-4 py-2 rounded-lg"
-                    >
-                      Create Your First Trip
-                    </button>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {activeTrips.map((trip) => {
-                      const tripPax = passengers.filter(
-                        (p) => (p.tripId?._id || p.tripId) === trip._id
-                      );
-                      const statusCount = tripPax.filter((p) => statusPredicate(p.status)).length;
-                      const pendingCount = tripPax.filter((p) => isPending(p.status)).length;
-      
-                      return (
-                        <div
-                          key={trip._id}
-                          onClick={() => {
-                            setSelectedTripId(trip._id);
-                            setStatusSearchQuery('');
-                          }}
-                          className="bg-white border border-slate-200 hover:border-blue-500 rounded-xl p-5 shadow-sm cursor-pointer transition"
-                        >
-                          <div className="flex items-center justify-between mb-3">
-                            <span className="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">
-                              {trip.status || 'Active'}
-                            </span>
-                            <span className="text-xs text-slate-400">
-                              {trip.departureDate} {trip.departureTime ? `• ${trip.departureTime}` : ''}
-                            </span>
-                          </div>
-      
-                          <h3 className="text-lg font-bold text-slate-900">
-                            {trip.source} - {trip.destination}
-                          </h3>
-      
-                          {(trip.busNumber || trip.busDetails) && (
-                            <p className="text-xs font-semibold text-blue-900 mt-1">
-                              {trip.busNumber} {trip.busNumber && trip.busDetails ? '•' : ''} {trip.busDetails}
-                            </p>
-                          )}
-                          {trip.driverName && (
-                            <p className="text-xs text-slate-500 mt-0.5">Driver: {trip.driverName}</p>
-                          )}
-      
-                          <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                            <span className="text-amber-700 font-semibold">
-                              Pending: {pendingCount}
-                            </span>
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={`font-semibold ${
-                                  mode === 'arrived' ? 'text-emerald-700' : 'text-red-700'
-                                }`}
-                              >
-                                {title}: {statusCount} / {tripPax.length}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleDeleteTrip(trip._id);
-                                }}
-                                className="px-2.5 py-1 text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100"
-                              >
-                                Delete Trip
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
+        setPassengers((prev) => {
+            const existingIds = new Set(prev.map((x) => x._id));
+            const uniqueNew = createdList.filter((x) => !existingIds.has(x._id));
+            return [...prev, ...uniqueNew];
+          });
+          if (formElement) formElement.reset();
+          setShowBulk(false);
+        } else {
+          alert(createdList?.message || 'Bulk import failed');
+        }
+      };
+    
+      const handleBulkImport = async (e) => {
+        e.preventDefault();
+        const rawText = (new FormData(e.target).get('bulkText') || '').toString();
+        if (!selectedTripId || !rawText.trim()) return;
+    
+        const rows = rawText
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line) => (line.includes('\t') ? line.split('\t') : line.split(',')));
+    
+        const parsed = parsePassengerRows(rows);
+        await submitParsedPassengers(parsed, e.target);
+      };
+    
+      const handleFileUpload = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file || !selectedTripId) return;
+    
+        try {
+          let rows = [];
+          if (file.name.toLowerCase().endsWith('.csv')) {
+            const text = (await file.text()).replace(/^\uFEFF/, '');
+            rows = text
+              .split(/\r?\n/)
+              .map((line) => line.trim())
+              .filter(Boolean)
+              .map((line) => line.split(','));
+          } else {
+            const result = await readXlsxFile(file);
+            if (Array.isArray(result?.[0]?.data)) {
+              rows = result[0].data;
+            } else if (Array.isArray(result?.data)) {
+              rows = result.data;
+            } else if (Array.isArray(result?.rows)) {
+              rows = result.rows;
+            } else if (Array.isArray(result)) {
+              rows = result;
+            } else {
+              rows = [];
+            }
           }
-      
-          const tripStatusList = selectedTripPassengers.filter((p) => statusPredicate(p.status));
-          const q = statusSearchQuery.trim().toLowerCase();
-          const displayed = !q
-            ? tripStatusList
-            : tripStatusList.filter(
-                (p) =>
-                  p.seatNumber?.toLowerCase().includes(q) ||
-                  p.name?.toLowerCase().includes(q) ||
-                  p.phone?.toLowerCase().includes(q) ||
-                  p.boardingPoint?.toLowerCase().includes(q)
-              );
-      
+    
+          const parsed = parsePassengerRows(rows);
+          await submitParsedPassengers(parsed);
+        } catch (err) {
+          console.error('File parse error:', err);
+          alert('Could not read file. Please upload a valid .xlsx or .csv file.');
+        } finally {
+          e.target.value = '';
+        }
+      };
+    
+      const activeTrips = trips.filter((t) => t.status !== 'Completed');
+      const historyTrips = trips.filter((t) => t.status === 'Completed');
+      const activeTripIds = new Set(activeTrips.map((t) => t._id));
+    
+      const isArrived = (st) => st === 'Arrived' || st === 'Boarded';
+      const isNotArrived = (st) => st === 'Not Arrived' || st === 'Not Boarded';
+      const isPending = (st) => !isArrived(st) && !isNotArrived(st) && st !== 'Cancelled';
+    
+      const sortBySeat = (list) =>
+        [...list].sort((a, b) =>
+          String(a.seatNumber || '').localeCompare(String(b.seatNumber || ''), undefined, {
+            numeric: true,
+            sensitivity: 'base'
+          })
+        );
+    
+      const selectedTrip = trips.find((t) => t._id === selectedTripId);
+      const selectedTripPassengers = sortBySeat(
+        passengers.filter((p) => (p.tripId?._id || p.tripId) === selectedTripId)
+      );
+      const pendingTripPassengers = selectedTripPassengers.filter((p) => isPending(p.status));
+    
+      const activePassengers = passengers.filter((p) =>
+        activeTripIds.has(p.tripId?._id || p.tripId)
+      );
+      const arrivedPassengers = sortBySeat(activePassengers.filter((p) => isArrived(p.status)));
+      const notArrivedPassengers = sortBySeat(activePassengers.filter((p) => isNotArrived(p.status)));
+    
+      const badge = (st) => {
+        if (isArrived(st)) return 'bg-emerald-100 text-emerald-800';
+        if (isNotArrived(st)) return 'bg-red-100 text-red-800';
+        if (st === 'Cancelled') return 'bg-slate-200 text-slate-600';
+        return 'bg-amber-100 text-amber-800';
+      };
+    
+      const navItems = [
+        { id: 'trips', label: 'Trips', icon: Route },
+        { id: 'buses', label: 'Buses', icon: Bus },
+        { id: 'history', label: 'Trip History', icon: History },
+        { id: 'arrived', label: 'Arrived', icon: CheckCircle2, count: arrivedPassengers.length },
+        { id: 'not-arrived', label: 'Not Arrived', icon: XCircle, count: notArrivedPassengers.length }
+      ];
+    
+      const renderStatusTab = (title, subtitle, mode) => {
+        const statusPredicate = mode === 'arrived' ? isArrived : isNotArrived;
+    
+        if (!selectedTrip) {
           return (
             <div>
-              <button
-                onClick={() => {
-                  setSelectedTripId(null);
-                  setStatusSearchQuery('');
-                }}
-                className="flex items-center gap-2 text-sm text-slate-600 hover:text-blue-700 font-medium mb-4"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                Back to All Buses
-              </button>
-      
-              <div className="bg-white border border-slate-200 rounded-xl p-5 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-center justify-between mb-6">
                 <div>
-                  <h2 className="text-2xl font-bold text-slate-900">
-                    {selectedTrip.source} - {selectedTrip.destination} ({title})
-                  </h2>
-                  <p className="text-sm text-slate-500 mt-0.5">
-                    {selectedTrip.departureDate}
-                    {selectedTrip.departureTime ? ` at ${selectedTrip.departureTime}` : ''}
-                    {selectedTrip.busNumber ? ` • Bus: ${selectedTrip.busNumber}` : ''}
-                    {selectedTrip.busDetails ? ` • ${selectedTrip.busDetails}` : ''}
-                    {selectedTrip.driverName ? ` • Driver: ${selectedTrip.driverName}` : ''}
-                  </p>
+                  <h2 className="text-2xl font-bold text-slate-900">{title} — Select a Bus</h2>
+                  <p className="text-sm text-slate-500">{subtitle}</p>
                 </div>
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <span className="px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 text-xs font-bold">
-                    Pending: {pendingTripPassengers.length}
-                  </span>
-                  <span
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold ${
-                      mode === 'arrived'
-                        ? 'bg-emerald-50 text-emerald-800'
-                        : 'bg-red-50 text-red-800'
-                    }`}
-                  >
-                    {title}: {tripStatusList.length} / {selectedTripPassengers.length}
-                  </span>
+                <button
+                  onClick={() => setTab('trips')}
+                  className="bg-blue-900 hover:bg-blue-800 text-white text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-2"
+                >
+                  <Plus className="w-4 h-4" />
+                  New Trip
+                </button>
+              </div>
+    
+              {activeTrips.length === 0 ? (
+                <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
+                  <p className="text-slate-500 text-sm mb-4">No active trips yet.</p>
                   <button
-                    type="button"
-                    onClick={() => handleDeleteTrip(selectedTrip._id)}
-                    className="px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100"
+                    onClick={() => setTab('trips')}
+                    className="bg-blue-900 text-white text-sm font-medium px-4 py-2 rounded-lg"
                   >
-                    Delete Trip
+                    Create Your First Trip
                   </button>
                 </div>
-              </div>
-      
-              <div className="relative mb-4">
-                <input
-                  type="text"
-                  value={statusSearchQuery}
-                  placeholder={`Search ${title} Seat, Passenger Name, or Boarding Point...`}
-                  onChange={(e) => setStatusSearchQuery(e.target.value)}
-                  className="w-full px-4 py-3 pr-16 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                />
-                {statusSearchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setStatusSearchQuery('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500 hover:text-slate-800"
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
-      
-              <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                  const renderStatusTab = (title, subtitle, mode) => {
-    const statusPredicate = mode === 'arrived' ? isArrived : isNotArrived;
-
-    if (!selectedTrip) {
-      return (
-        <div>
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h2 className="text-2xl font-bold text-slate-900">{title} — Select a Bus</h2>
-              <p className="text-sm text-slate-500">{subtitle}</p>
-            </div>
-            <button
-              onClick={() => setTab('trips')}
-              className="bg-blue-900 hover:bg-blue-800 text-white text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-2"
-            >
-              <Plus className="w-4 h-4" />
-              New Trip
-            </button>
-          </div>
-
-          {activeTrips.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
-              <p className="text-slate-500 text-sm mb-4">No active trips yet.</p>
-              <button
-                onClick={() => setTab('trips')}
-                className="bg-blue-900 text-white text-sm font-medium px-4 py-2 rounded-lg"
-              >
-                Create Your First Trip
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {activeTrips.map((trip) => {
-                const tripPax = passengers.filter(
-                  (p) => (p.tripId?._id || p.tripId) === trip._id
-                );
-                const statusCount = tripPax.filter((p) => statusPredicate(p.status)).length;
-                const pendingCount = tripPax.filter((p) => isPending(p.status)).length;
-
-                return (
-                  <div
-                    key={trip._id}
-                    onClick={() => {
-                      setSelectedTripId(trip._id);
-                      setStatusSearchQuery('');
-                    }}
-                    className="bg-white border border-slate-200 hover:border-blue-500 rounded-xl p-5 shadow-sm cursor-pointer transition"
-                  >
-                    <div className="flex items-center justify-between mb-3">
-                      <span className="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">
-                        {trip.status || 'Active'}
-                      </span>
-                      <span className="text-xs text-slate-400">
-                        {trip.departureDate} {trip.departureTime ? `• ${trip.departureTime}` : ''}
-                      </span>
-                    </div>
-
-                    <h3 className="text-lg font-bold text-slate-900">
-                      {trip.source} - {trip.destination}
-                    </h3>
-
-                    {(trip.busNumber || trip.busDetails) && (
-                      <p className="text-xs font-semibold text-blue-900 mt-1">
-                        {trip.busNumber} {trip.busNumber && trip.busDetails ? '•' : ''} {trip.busDetails}
-                      </p>
-                    )}
-                    {trip.driverName && (
-                      <p className="text-xs text-slate-500 mt-0.5">Driver: {trip.driverName}</p>
-                    )}
-
-                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                      <span className="text-amber-700 font-semibold">
-                        Pending: {pendingCount}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`font-semibold ${
-                            mode === 'arrived' ? 'text-emerald-700' : 'text-red-700'
-                          }`}
-                        >
-                          {title}: {statusCount} / {tripPax.length}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteTrip(trip._id);
-                          }}
-                          className="px-2.5 py-1 text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100"
-                        >
-                          Delete Trip
-                        </button>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {activeTrips.map((trip) => {
+                    const tripPax = passengers.filter(
+                      (p) => (p.tripId?._id || p.tripId) === trip._id
+                    );
+                    const statusCount = tripPax.filter((p) => statusPredicate(p.status)).length;
+                    const pendingCount = tripPax.filter((p) => isPending(p.status)).length;
+    
+                    return (
+                      <div
+                        key={trip._id}
+                        onClick={() => {
+                          setSelectedTripId(trip._id);
+                          setStatusSearchQuery('');
+                        }}
+                        className="bg-white border border-slate-200 hover:border-blue-500 rounded-xl p-5 shadow-sm cursor-pointer transition"
+                      >
+                        <div className="flex items-center justify-between mb-3">
+                          <span className="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">
+                            {trip.status || 'Active'}
+                          </span>
+                          <span className="text-xs text-slate-400">
+                            {trip.departureDate} {trip.departureTime ? `• ${trip.departureTime}` : ''}
+                          </span>
+                        </div>
+    
+                        <h3 className="text-lg font-bold text-slate-900">
+                          {trip.source} - {trip.destination}
+                        </h3>
+    
+                        {(trip.busNumber || trip.busDetails) && (
+                          <p className="text-xs font-semibold text-blue-900 mt-1">
+                            {trip.busNumber} {trip.busNumber && trip.busDetails ? '•' : ''} {trip.busDetails}
+                          </p>
+                        )}
+                        {trip.driverName && (
+                          <p className="text-xs text-slate-500 mt-0.5">Driver: {trip.driverName}</p>
+                        )}
+    
+                        <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                          <span className="text-amber-700 font-semibold">
+                            Pending: {pendingCount}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`font-semibold ${
+                                mode === 'arrived' ? 'text-emerald-700' : 'text-red-700'
+                              }`}
+                            >
+                              {title}: {statusCount} / {tripPax.length}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteTrip(trip._id);
+                              }}
+                              className="px-2.5 py-1 text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100"
+                            >
+                              Delete Trip
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </div>
-                );
-              })}
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      );
-    }
-
-    const tripStatusList = selectedTripPassengers.filter((p) => statusPredicate(p.status));
-    const q = statusSearchQuery.trim().toLowerCase();
-    const displayed = !q
-      ? tripStatusList
-      : tripStatusList.filter(
-          (p) =>
-            p.seatNumber?.toLowerCase().includes(q) ||
-            p.name?.toLowerCase().includes(q) ||
-            p.phone?.toLowerCase().includes(q) ||
-            p.boardingPoint?.toLowerCase().includes(q)
-        );
-
-    return (
-      <div>
-        <button
-          onClick={() => {
-            setSelectedTripId(null);
-            setStatusSearchQuery('');
-          }}
-          className="flex items-center gap-2 text-sm text-slate-600 hover:text-blue-700 font-medium mb-4"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to All Buses
-        </button>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-5 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          );
+        }
+    
+        const tripStatusList = selectedTripPassengers.filter((p) => statusPredicate(p.status));
+        const q = statusSearchQuery.trim().toLowerCase();
+        const displayed = !q
+          ? tripStatusList
+          : tripStatusList.filter(
+              (p) =>
+                p.seatNumber?.toLowerCase().includes(q) ||
+                p.name?.toLowerCase().includes(q) ||
+                p.phone?.toLowerCase().includes(q) ||
+                p.boardingPoint?.toLowerCase().includes(q)
+            );
+    
+        return (
           <div>
-            <h2 className="text-2xl font-bold text-slate-900">
-              {selectedTrip.source} - {selectedTrip.destination} ({title})
-            </h2>
-            <p className="text-sm text-slate-500 mt-0.5">
-              {selectedTrip.departureDate}
-              {selectedTrip.departureTime ? ` at ${selectedTrip.departureTime}` : ''}
-              {selectedTrip.busNumber ? ` • Bus: ${selectedTrip.busNumber}` : ''}
-              {selectedTrip.busDetails ? ` • ${selectedTrip.busDetails}` : ''}
-              {selectedTrip.driverName ? ` • Driver: ${selectedTrip.driverName}` : ''}
+            <button
+              onClick={() => {
+                setSelectedTripId(null);
+                setStatusSearchQuery('');
+              }}
+              className="flex items-center gap-2 text-sm text-slate-600 hover:text-blue-700 font-medium mb-4"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back to All Buses
+            </button>
+    
+            <div className="bg-white border border-slate-200 rounded-xl p-5 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-900">
+                  {selectedTrip.source} - {selectedTrip.destination} ({title})
+                </h2>
+                <p className="text-sm text-slate-500 mt-0.5">
+                  {selectedTrip.departureDate}
+                  {selectedTrip.departureTime ? ` at ${selectedTrip.departureTime}` : ''}
+                  {selectedTrip.busNumber ? ` • Bus: ${selectedTrip.busNumber}` : ''}
+                  {selectedTrip.busDetails ? ` • ${selectedTrip.busDetails}` : ''}
+                  {selectedTrip.driverName ? ` • Driver: ${selectedTrip.driverName}` : ''}
             </p>
           </div>
           <div className="flex items-center gap-2.5 flex-wrap">
@@ -763,7 +642,6 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
       </div>
     );
   };
-
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row">
       <aside className="w-full md:w-64 bg-blue-950 text-white flex flex-col shrink-0">
@@ -1147,7 +1025,7 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
                           </p>
                         </div>
                         <label className="cursor-pointer bg-white hover:bg-blue-100 text-blue-900 border border-blue-300 font-semibold px-4 py-2 rounded-lg text-xs inline-flex items-center justify-center transition">
-                        {bulkLoading ? 'Uploading...' : 'Choose Excel / CSV File'}
+                          {bulkLoading ? 'Uploading...' : 'Choose Excel / CSV File'}
                           <input
                             type="file"
                             accept=".xlsx,.xls,.csv"
