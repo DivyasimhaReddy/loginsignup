@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">BusSync</string>
+    <string name="title_activity_main">BusSync</string>
+    <string name="package_name">com.bussync.app</string>
+    <string name="custom_url_scheme">com.bussync.app</string>
+</resources>

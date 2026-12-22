@@ -14,32 +14,45 @@ import {
 } from 'lucide-react';
 import OwnerDashboard from './OwnerDashboard';
 import DriverPortal from './DriverPortal';
+import PassengerPass from './PassengerPass';
 
-const API_BASE = import.meta.env.DEV ? 'http://localhost:5000/api' : '/api';
-const SOCKET_URL = import.meta.env.DEV ? 'http://localhost:5000' : '/';
+const API_BASE = import.meta.env.DEV
+  ? 'http://localhost:5000/api'
+  : (import.meta.env.VITE_API_URL || 'https://financetracker.world');
 
-export default function App() {
-  const [token, setToken] = useState(localStorage.getItem('bussync_token') || '');
-  const [user, setUser] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('bussync_user'));
-    } catch {
-      return null;
+const SOCKET_URL = import.meta.env.DEV
+  ? 'http://localhost:5000'
+  : (import.meta.env.VITE_SOCKET_URL || 'https://financetracker.world');
+
+  export default function App() {
+    const pathMatch = window.location.pathname.match(/^\/pass\/([a-zA-Z0-9_-]+)/);
+  
+    const [token, setToken] = useState(localStorage.getItem('bussync_token') || '');
+    const [user, setUser] = useState(() => {
+      try {
+        return JSON.parse(localStorage.getItem('bussync_user'));
+      } catch {
+        return null;
+      }
+    });
+    const [socket, setSocket] = useState(null);
+    const [authMode, setAuthMode] = useState('login');
+    const [authRole, setAuthRole] = useState('owner');
+    const [showPassword, setShowPassword] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState('');
+  
+    useEffect(() => {
+      if (!token || pathMatch) return;
+      const s = io(SOCKET_URL, { transports: ['websocket', 'polling'] });
+      setSocket(s);
+      return () => s.disconnect();
+    }, [token, pathMatch]);
+  
+    if (pathMatch) {
+      return <PassengerPass passToken={pathMatch[1]} apiBase={API_BASE} />;
     }
-  });
-  const [socket, setSocket] = useState(null);
-  const [authMode, setAuthMode] = useState('login');
-  const [authRole, setAuthRole] = useState('owner');
-  const [showPassword, setShowPassword] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!token) return;
-    const s = io(SOCKET_URL, { transports: ['websocket', 'polling'] });
-    setSocket(s);
-    return () => s.disconnect();
-  }, [token]);
+  
 
   const api = async (path, method = 'GET', body = null) => {
     const res = await fetch(`${API_BASE}${path}`, {
@@ -105,19 +118,19 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* Clean Top Brand Bar */}
       <header className="bg-white border-b border-slate-200">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="bg-blue-950 text-white p-2.5 rounded-xl">
               <Bus className="w-5 h-5" />
             </div>
             <div>
-              <span className="font-extrabold text-xl tracking-tight text-slate-950 block leading-none">
+              <span className="font-extrabold text-lg sm:text-xl tracking-tight text-slate-950 block leading-none">
                 BusSync
               </span>
-              <span className="text-[11px] font-semibold text-slate-500 tracking-wide">
+              <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 tracking-wide">
                 FLEET &amp; PASSENGER BOARDING
               </span>
             </div>
@@ -130,11 +143,11 @@ export default function App() {
       </header>
 
       {/* Centered Owner & Driver Auth Card */}
-      <main className="flex-1 flex items-center justify-center px-4 py-10">
+      <main className="flex-1 flex items-center justify-center px-4 py-6 sm:py-10">
         <div className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-xl border border-slate-200">
           {/* Role Banner */}
           <div
-            className={`px-6 pt-6 pb-5 text-white ${
+            className={`px-5 sm:px-6 pt-5 sm:pt-6 pb-5 text-white ${
               authRole === 'driver'
                 ? 'bg-gradient-to-r from-emerald-800 to-emerald-600'
                 : 'bg-gradient-to-r from-blue-950 to-blue-800'
@@ -151,7 +164,7 @@ export default function App() {
                 </>
               )}
             </span>
-            <h1 className="text-2xl font-extrabold mt-2 tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-extrabold mt-2 tracking-tight">
               {authRole === 'driver'
                 ? authMode === 'register'
                   ? 'Driver Registration'
@@ -169,7 +182,7 @@ export default function App() {
             </p>
           </div>
 
-          <div className="p-6 space-y-4">
+          <div className="p-5 sm:p-6 space-y-4">
             {/* Owner / Driver Switch Tabs */}
             <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200/80">
               <button
@@ -328,7 +341,7 @@ export default function App() {
                               name="phone"
                               placeholder="9849012345"
                               autoComplete="off"
-                              className="w-full pl-10 pr-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                              className="w-full pl-10 pr-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                             />
                           </div>
                         </div>
@@ -345,7 +358,7 @@ export default function App() {
                               type="text"
                               placeholder="GNR-101"
                               autoComplete="off"
-                              className="w-full pl-10 pr-3 py-2.5 border border-blue-300 bg-blue-50/40 rounded-xl text-sm uppercase font-bold tracking-wider focus:outline-none focus:ring-2 focus:ring-blue-600"
+                              className="w-full pl-10 pr-3.5 py-2.5 border border-blue-300 bg-blue-50/40 rounded-xl text-sm uppercase font-bold tracking-wider focus:outline-none focus:ring-2 focus:ring-blue-600"
                             />
                           </div>
                         </div>

@@ -1,4 +1,5 @@
 require('dotenv').config();
+const crypto = require('crypto');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const http = require('http');
@@ -12,19 +13,40 @@ const { User, Bus, Trip, Passenger } = require('./models/Schemas');
 const app = express();
 app.set('trust proxy', 1);
 
+const allowedOrigins = [
+  'https://financetracker.world',
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+];
+
+const corsOptions = {
+  origin: (_origin, callback) => callback(null, true),
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  credentials: true,
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
+
 const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 15, // max 15 login/signup attempts per IP
+  windowMs: 15 * 60 * 1000,
+  max: 15,
   message: { message: 'Too many attempts. Please try again after 15 minutes.' },
 });
 
 const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: '*', methods: ['GET', 'POST', 'PUT', 'DELETE'] } });
+const io = new Server(server, {
+  cors: {
+    origin: allowedOrigins,
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    credentials: true,
+  },
+});
 
-app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 
-// Strip MongoDB operator keys ($ / .) from incoming payloads to prevent NoSQL injection
 const sanitize = (obj) => {
   if (!obj || typeof obj !== 'object') return obj;
   if (Array.isArray(obj)) return obj.map(sanitize);
@@ -76,9 +98,108 @@ const route = (m, p, ...h) => {
 const sign = (u, ownerId) =>
   jwt.sign({ id: u._id, role: u.role, ownerId, name: u.name }, JWT_SECRET, { expiresIn: '7d' });
 
+const signQrWindow = (passToken, secret, timeStep) =>
+  crypto
+    .createHmac('sha256', secret)
+    .update(`${passToken}:${timeStep}`)
+    .digest('hex')
+    .slice(0, 20);
+
 route('get', '/health', (_, res) => res.json({ status: 'ok' }));
 
-// AUTH: Separate Owner (Email + Password + Owner ID) and Driver (Owner ID + Password only)
+// PUBLIC PASSENGER BOARDING PASS ENDPOINT (No login required for passenger link)
+route('get', '/pass/:passToken', async (req, res) => {
+  try {
+    const p = await Passenger.findOne({ passToken: req.params.passToken }).populate(
+      'tripId',
+      'source destination departureDate departureTime busNumber busDetails driverName'
+    );
+    if (!p) return res.status(404).json({ message: 'Boarding pass not found or link expired.' });
+
+    if (!p.qrSecret) {
+      p.qrSecret = crypto.randomBytes(16).toString('hex');
+      await p.save();
+    }
+
+    res.json({
+      passToken: p.passToken,
+      qrSecret: p.qrSecret,
+      bookingId: p.bookingId,
+      name: p.name,
+      seatNumber: p.seatNumber,
+      boardingPoint: p.boardingPoint,
+      status: p.status,
+      trip: p.tripId,
+    });
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
+});
+
+// DRIVER QR VERIFICATION HANDSHAKE (Verifies trip match + 30s time window + HMAC signature)
+route('post', '/qr/verify', auth, async (req, res) => {
+  try {
+    const { qrPayload, tripId } = req.body;
+    if (!qrPayload || !tripId) {
+      return res.status(400).json({ message: 'Missing QR payload or active trip ID.' });
+    }
+
+    let parsed;
+    try {
+      parsed = typeof qrPayload === 'string' ? JSON.parse(qrPayload) : qrPayload;
+    } catch {
+      return res.status(400).json({ message: 'Invalid QR code format.' });
+    }
+
+    const { t: passToken, w: windowStep, s: signature } = parsed || {};
+    if (!passToken || !windowStep || !signature) {
+      return res.status(400).json({ message: 'Unrecognized BusSync QR pass.' });
+    }
+
+    const passenger = await Passenger.findOne({
+      passToken,
+      ownerId: req.user.ownerId,
+    }).populate('tripId', 'source destination departureDate departureTime busNumber busDetails');
+
+    if (!passenger) {
+      return res.status(404).json({ message: 'Passenger not found under your fleet.' });
+    }
+
+    const passengerTripId = String(passenger.tripId?._id || passenger.tripId);
+    if (passengerTripId !== String(tripId)) {
+      return res.status(400).json({
+        message: `Wrong Bus! This pass belongs to ${passenger.tripId?.source || ''} - ${
+          passenger.tripId?.destination || 'another route'
+        } (Seat ${passenger.seatNumber}).`,
+      });
+    }
+
+    // Allow current 30-second window and 1 previous window (grace buffer for clock skew)
+    const currentStep = Math.floor(Date.now() / 30000);
+    const stepNum = Number(windowStep);
+    if (Math.abs(currentStep - stepNum) > 1) {
+      return res.status(401).json({
+        message: 'Expired QR Code! Screenshots are blocked—ask passenger to show their live screen.',
+      });
+    }
+
+    const expectedSig = signQrWindow(passToken, passenger.qrSecret, stepNum);
+    if (expectedSig !== signature) {
+      return res.status(401).json({
+        message: 'Invalid QR signature. Verification failed.',
+      });
+    }
+
+    res.json({
+      verified: true,
+      passenger,
+    });
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
+});
+
+// AUTH: Separate Owner and Driver
 route('post', '/auth/register', authLimiter, async (req, res) => {
   try {
     const { name, email, phone, password, role = 'owner', ownerCode } = req.body;
@@ -116,7 +237,6 @@ route('post', '/auth/register', authLimiter, async (req, res) => {
       });
     }
 
-    // Owner registration
     if (!email || !password || !name) {
       return res.status(400).json({ message: 'Name, email, and password are required' });
     }
@@ -167,7 +287,6 @@ route('post', '/auth/login', authLimiter, async (req, res) => {
   try {
     const { email, password, role, ownerCode } = req.body;
 
-    // Driver Login: Owner ID + Password only
     if (role === 'driver') {
       if (!ownerCode || !password) {
         return res.status(400).json({ message: 'Please enter Owner ID and Password' });
@@ -200,7 +319,6 @@ route('post', '/auth/login', authLimiter, async (req, res) => {
       });
     }
 
-    // Owner Login: Email + Password
     const cleanEmail = String(email || '').trim().toLowerCase();
     const user = await User.findOne({ email: cleanEmail });
     if (!user || !(await bcrypt.compare(String(password || ''), user.password))) {
@@ -238,7 +356,7 @@ route('get', '/drivers', auth, ownerOnly, async (req, res) =>
   res.json(await User.find({ ownerId: req.user.ownerId, role: 'driver' }).select('-password').sort({ createdAt: -1 }))
 );
 
-// TRIPS (Filtered strictly by ownerId so drivers see ONLY their linked owner's buses)
+// TRIPS
 const popTrip = (q) =>
   q.populate('busId', 'busNumber busName busType totalSeats').populate('driverId', 'name phone licenseNumber');
 
@@ -280,7 +398,7 @@ route('put', '/trips/:id/status', auth, ownerOnly, async (req, res) => {
   res.json(t);
 });
 
-// PASSENGERS (Filtered strictly by ownerId + real-time Socket.IO updates)
+// PASSENGERS
 const popPax = (q) =>
   q
     .populate('markedByDriverId', 'name')
@@ -288,7 +406,18 @@ const popPax = (q) =>
 
 route('get', '/passengers', auth, async (req, res) => {
   const filter = { ownerId: req.user.ownerId, ...(req.query.tripId ? { tripId: req.query.tripId } : {}) };
-  res.json(await popPax(Passenger.find(filter)).sort({ seatNumber: 1 }));
+  const list = await popPax(Passenger.find(filter)).sort({ seatNumber: 1 });
+
+  // Backfill passToken/qrSecret on older passenger records automatically
+  for (const pax of list) {
+    if (!pax.passToken || !pax.qrSecret) {
+      if (!pax.passToken) pax.passToken = crypto.randomBytes(12).toString('hex');
+      if (!pax.qrSecret) pax.qrSecret = crypto.randomBytes(16).toString('hex');
+      await pax.save();
+    }
+  }
+
+  res.json(list);
 });
 
 route('post', '/passengers', auth, ownerOnly, async (req, res) => {
@@ -300,6 +429,8 @@ route('post', '/passengers', auth, ownerOnly, async (req, res) => {
     const created = await Passenger.create({
       ...req.body,
       bookingId,
+      qrSecret: crypto.randomBytes(16).toString('hex'),
+      passToken: crypto.randomBytes(12).toString('hex'),
       ownerId: req.user.ownerId,
       isDemo: false,
     });
@@ -328,6 +459,8 @@ route('post', '/passengers/bulk', auth, ownerOnly, async (req, res) => {
         tripId,
         ownerId: req.user.ownerId,
         bookingId: `BK-${Math.floor(1000 + Math.random() * 9000)}-${idx + 1}`,
+        qrSecret: crypto.randomBytes(16).toString('hex'),
+        passToken: crypto.randomBytes(12).toString('hex'),
         name: String(p.name).trim(),
         seatNumber: String(p.seatNumber).trim().toUpperCase(),
         phone: p.phone ? String(p.phone).trim() : '',
@@ -407,7 +540,6 @@ route('delete', '/passengers/:id', auth, ownerOnly, async (req, res) => {
   res.json({ message: 'Passenger deleted', _id: p._id });
 });
 
-// Delete Trip (Owner of same company only)
 route('delete', '/trips/:id', auth, ownerOnly, async (req, res) => {
   const trip = await Trip.findOneAndDelete({ _id: req.params.id, ownerId: req.user.ownerId });
   if (!trip) return res.status(404).json({ message: 'Trip not found' });

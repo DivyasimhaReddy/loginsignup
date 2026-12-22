@@ -63,6 +63,8 @@ const passengerSchema = new mongoose.Schema({
     type: String,
     default: () => `BK-${Math.floor(1000 + Math.random() * 9000)}`
   },
+  qrSecret: { type: String, default: () => require('crypto').randomBytes(16).toString('hex') },
+  passToken: { type: String, unique: true, sparse: true, default: () => require('crypto').randomBytes(12).toString('hex') },
   name: { type: String, required: true, set: encrypt, get: decrypt },
   phone: encField(''),
   seatNumber: { type: String, required: true },
