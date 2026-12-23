@@ -10,7 +10,9 @@ import {
   Mail,
   Phone,
   Hash,
-  User
+  User,
+  KeyRound,
+  ArrowLeft
 } from 'lucide-react';
 import OwnerDashboard from './OwnerDashboard';
 import DriverPortal from './DriverPortal';
@@ -36,11 +38,16 @@ export default function App() {
     }
   });
   const [socket, setSocket] = useState(null);
-  const [authMode, setAuthMode] = useState('login');
-  const [authRole, setAuthRole] = useState('owner');
+  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register' | 'forgot'
+  const [authRole, setAuthRole] = useState('owner'); // 'owner' | 'driver'
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
+
+  // Forgot Password OTP states
+  const [resetChannel, setResetChannel] = useState('email'); // 'email' | 'phone' (owner)
+  const [otpSentUserId, setOtpSentUserId] = useState('');
 
   useEffect(() => {
     if (!token || pathMatch) return;
@@ -54,7 +61,9 @@ export default function App() {
   }
 
   const api = async (path, method = 'GET', body = null) => {
-    const cleanPath = path.startsWith('/api/') ? path : `/api${path.startsWith('/') ? path : `/${path}`}`;
+    const cleanPath = path.startsWith('/api/')
+      ? path
+      : `/api${path.startsWith('/') ? path : `/${path}`}`;
     const res = await fetch(`${API_BASE}${cleanPath}`, {
       method,
       headers: {
@@ -77,6 +86,7 @@ export default function App() {
       setToken(data.token);
       setUser(data.user);
       setError('');
+      setInfoMsg('');
     } else {
       setError(data.message || 'Authentication failed. Please check your details.');
     }
@@ -85,9 +95,50 @@ export default function App() {
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setInfoMsg('');
     setSubmitting(true);
+
     try {
       const fd = new FormData(e.target);
+
+      // FORGOT PASSWORD FLOW
+      if (authMode === 'forgot') {
+        if (!otpSentUserId) {
+          const payload = {
+            role: authRole,
+            channel: authRole === 'driver' ? 'phone' : resetChannel,
+            email: (fd.get('email') || '').toString().trim(),
+            phone: (fd.get('phone') || '').toString().trim(),
+            ownerCode: (fd.get('ownerCode') || '').toString().trim().toUpperCase()
+          };
+          const data = await api('/auth/forgot-password', 'POST', payload);
+          if (data.sent && data.userId) {
+            setOtpSentUserId(data.userId);
+            setInfoMsg(data.message || 'OTP sent! Enter the 6-digit OTP below.');
+          } else {
+            setError(data.message || 'Could not send OTP.');
+          }
+        } else {
+          const payload = {
+            role: authRole,
+            userId: otpSentUserId,
+            otp: (fd.get('otp') || '').toString().trim(),
+            newPassword: (fd.get('newPassword') || '').toString()
+          };
+          const data = await api('/auth/reset-password', 'POST', payload);
+          if (data.reset) {
+            setAuthMode('login');
+            setOtpSentUserId('');
+            setInfoMsg(data.message || 'Password reset successful! Please sign in.');
+          } else {
+            setError(data.message || 'Invalid OTP.');
+          }
+        }
+        setSubmitting(false);
+        return;
+      }
+
+      // LOGIN / REGISTER FLOW
       const payload = {
         name: (fd.get('name') || '').toString().trim(),
         email: (fd.get('email') || '').toString().trim(),
@@ -169,7 +220,11 @@ export default function App() {
               )}
             </span>
             <h1 className="text-xl sm:text-2xl font-extrabold mt-2 tracking-tight">
-              {authRole === 'driver'
+              {authMode === 'forgot'
+                ? authRole === 'driver'
+                  ? 'Reset Driver Password'
+                  : 'Reset Owner Password'
+                : authRole === 'driver'
                 ? authMode === 'register'
                   ? 'Driver Registration'
                   : 'Driver Sign In'
@@ -178,7 +233,11 @@ export default function App() {
                 : 'Owner Sign In'}
             </h1>
             <p className="text-xs text-white/80 mt-1">
-              {authRole === 'driver'
+              {authMode === 'forgot'
+                ? authRole === 'driver'
+                  ? 'Verify with your Company Owner ID and registered Mobile Number'
+                  : 'Verify with a 6-digit OTP sent to your registered Email or Mobile'
+                : authRole === 'driver'
                 ? 'Sign in with the Owner ID provided by your bus operator'
                 : authMode === 'register'
                 ? 'Create your travels workspace and unique Owner ID'
@@ -195,6 +254,8 @@ export default function App() {
                   setAuthRole('owner');
                   setShowPassword(false);
                   setError('');
+                  setInfoMsg('');
+                  setOtpSentUserId('');
                 }}
                 className={`py-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 ${
                   authRole === 'owner'
@@ -211,6 +272,8 @@ export default function App() {
                   setAuthRole('driver');
                   setShowPassword(false);
                   setError('');
+                  setInfoMsg('');
+                  setOtpSentUserId('');
                 }}
                 className={`py-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 ${
                   authRole === 'driver'
@@ -229,12 +292,177 @@ export default function App() {
               </div>
             )}
 
+            {infoMsg && (
+              <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold p-3 rounded-xl">
+                {infoMsg}
+              </div>
+            )}
+
             <form
-              key={`${authRole}-${authMode}`}
+              key={`${authRole}-${authMode}-${resetChannel}-${Boolean(otpSentUserId)}`}
               onSubmit={handleAuthSubmit}
               className="space-y-3.5"
             >
-              {authRole === 'driver' ? (
+              {/* FORGOT PASSWORD MODE */}
+              {authMode === 'forgot' ? (
+                <>
+                  {!otpSentUserId ? (
+                    <>
+                      {authRole === 'driver' ? (
+                        <>
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                              Company Owner ID *
+                            </label>
+                            <div className="relative">
+                              <Hash className="w-4 h-4 text-emerald-700 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                              <input
+                                required
+                                name="ownerCode"
+                                type="text"
+                                placeholder="e.g., GNR-101"
+                                autoComplete="off"
+                                className="w-full pl-10 pr-3.5 py-2.5 border border-emerald-300 bg-emerald-50/40 rounded-xl text-sm uppercase font-bold tracking-wider focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                              Registered Mobile Number *
+                            </label>
+                            <div className="relative">
+                              <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                              <input
+                                required
+                                name="phone"
+                                type="tel"
+                                placeholder="e.g., 9849012345"
+                                autoComplete="off"
+                                className="w-full pl-10 pr-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                              />
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          {/* Owner chooses Email or Mobile OTP */}
+                          <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setResetChannel('email');
+                                setError('');
+                              }}
+                              className={`py-2 rounded-lg text-xs font-bold transition ${
+                                resetChannel === 'email'
+                                  ? 'bg-white text-blue-950 shadow-sm'
+                                  : 'text-slate-600'
+                              }`}
+                            >
+                              Email OTP
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setResetChannel('phone');
+                                setError('');
+                              }}
+                              className={`py-2 rounded-lg text-xs font-bold transition ${
+                                resetChannel === 'phone'
+                                  ? 'bg-white text-blue-950 shadow-sm'
+                                  : 'text-slate-600'
+                              }`}
+                            >
+                              Mobile OTP
+                            </button>
+                          </div>
+
+                          {resetChannel === 'email' ? (
+                            <div>
+                              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Registered Owner Email *
+                              </label>
+                              <div className="relative">
+                                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                                <input
+                                  required
+                                  name="email"
+                                  type="email"
+                                  placeholder="owner@travels.com"
+                                  autoComplete="off"
+                                  className="w-full pl-10 pr-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                                />
+                              </div>
+                            </div>
+                          ) : (
+                            <div>
+                              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Registered Mobile Number *
+                              </label>
+                              <div className="relative">
+                                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                                <input
+                                  required
+                                  name="phone"
+                                  type="tel"
+                                  placeholder="9849012345"
+                                  autoComplete="off"
+                                  className="w-full pl-10 pr-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Enter 6-Digit OTP *
+                        </label>
+                        <div className="relative">
+                          <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                          <input
+                            required
+                            name="otp"
+                            type="text"
+                            maxLength={6}
+                            placeholder="123456"
+                            autoComplete="off"
+                            className="w-full pl-10 pr-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-bold tracking-widest focus:outline-none focus:ring-2 focus:ring-blue-600"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          New Password *
+                        </label>
+                        <div className="relative">
+                          <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                          <input
+                            required
+                            name="newPassword"
+                            type={showPassword ? 'text' : 'password'}
+                            placeholder="Enter new password"
+                            autoComplete="new-password"
+                            className="w-full pl-10 pr-10 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword(!showPassword)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                          >
+                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </>
+              ) : authRole === 'driver' ? (
                 <>
                   {authMode === 'register' && (
                     <>
@@ -256,12 +484,14 @@ export default function App() {
 
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Mobile Number (Optional)
+                          Mobile Number *
                         </label>
                         <div className="relative">
                           <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                           <input
+                            required
                             name="phone"
+                            type="tel"
                             placeholder="e.g., 9849012345"
                             autoComplete="off"
                             className="w-full pl-10 pr-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
@@ -289,9 +519,25 @@ export default function App() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Driver Password *
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Driver Password *
+                      </label>
+                      {authMode === 'login' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAuthMode('forgot');
+                            setOtpSentUserId('');
+                            setError('');
+                            setInfoMsg('');
+                          }}
+                          className="text-xs font-bold text-emerald-700 hover:underline"
+                        >
+                          Forgot Password?
+                        </button>
+                      )}
+                    </div>
                     <div className="relative">
                       <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
@@ -343,6 +589,7 @@ export default function App() {
                             <input
                               required
                               name="phone"
+                              type="tel"
                               placeholder="9849012345"
                               autoComplete="off"
                               className="w-full pl-10 pr-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
@@ -388,9 +635,25 @@ export default function App() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Password *
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Password *
+                      </label>
+                      {authMode === 'login' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAuthMode('forgot');
+                            setOtpSentUserId('');
+                            setError('');
+                            setInfoMsg('');
+                          }}
+                          className="text-xs font-bold text-blue-900 hover:underline"
+                        >
+                          Forgot Password?
+                        </button>
+                      )}
+                    </div>
                     <div className="relative">
                       <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
@@ -425,6 +688,10 @@ export default function App() {
               >
                 {submitting
                   ? 'Please wait...'
+                  : authMode === 'forgot'
+                  ? otpSentUserId
+                    ? 'Verify OTP & Update Password'
+                    : 'Send 6-Digit OTP'
                   : authMode === 'register'
                   ? authRole === 'driver'
                     ? 'Create Driver Account'
@@ -436,23 +703,41 @@ export default function App() {
             </form>
 
             <div className="pt-2 border-t border-slate-100 text-center text-xs text-slate-500">
-              {authMode === 'register'
-                ? 'Already have an account?'
-                : authRole === 'driver'
-                ? 'First time driving with this Owner ID?'
-                : 'New bus operator?'}{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode(authMode === 'register' ? 'login' : 'register');
-                  setError('');
-                }}
-                className={`font-bold underline ${
-                  authRole === 'driver' ? 'text-emerald-700' : 'text-blue-900'
-                }`}
-              >
-                {authMode === 'register' ? 'Sign In' : 'Create Account'}
-              </button>
+              {authMode === 'forgot' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setOtpSentUserId('');
+                    setError('');
+                    setInfoMsg('');
+                  }}
+                  className="inline-flex items-center gap-1 font-bold text-slate-700 hover:underline"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" /> Back to Sign In
+                </button>
+              ) : (
+                <>
+                  {authMode === 'register'
+                    ? 'Already have an account?'
+                    : authRole === 'driver'
+                    ? 'First time driving with this Owner ID?'
+                    : 'New bus operator?'}{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode(authMode === 'register' ? 'login' : 'register');
+                      setError('');
+                      setInfoMsg('');
+                    }}
+                    className={`font-bold underline ${
+                      authRole === 'driver' ? 'text-emerald-700' : 'text-blue-900'
+                    }`}
+                  >
+                    {authMode === 'register' ? 'Sign In' : 'Create Account'}
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>

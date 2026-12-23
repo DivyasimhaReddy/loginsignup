@@ -29,39 +29,48 @@ export default function PassengerPass({ passToken }) {
   const [qrPayload, setQrPayload] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(30);
 
+  // Initial load + automatic 3-second polling so screen flips to "Verified & Boarded" instantly after scan
   useEffect(() => {
     let active = true;
 
-    fetch('/api/pass/' + passToken)
-      .then(async (res) => {
-        const contentType = res.headers.get('content-type') || '';
-        if (!contentType.includes('application/json')) {
-          throw new Error('Invalid server response');
-        }
-        return res.json();
-      })
-      .then((data) => {
-        if (!active) return;
-        if (data?.passToken && data?.qrSecret) {
-          setPassData(data);
-        } else {
-          setError(data?.message || 'Boarding pass not found or link expired.');
-        }
-        setLoading(false);
-      })
-      .catch(() => {
-        if (active) {
-          setError('Network error loading boarding pass. Please check your connection.');
-          setLoading(false);
-        }
-      });
+    const fetchPassStatus = (isInitial = false) => {
+      fetch('/api/pass/' + passToken)
+        .then(async (res) => {
+          const contentType = res.headers.get('content-type') || '';
+          if (!contentType.includes('application/json')) {
+            throw new Error('Invalid server response');
+          }
+          return res.json();
+        })
+        .then((data) => {
+          if (!active) return;
+          if (data?.passToken && data?.qrSecret) {
+            setPassData(data);
+          } else if (isInitial) {
+            setError(data?.message || 'Boarding pass not found or link expired.');
+          }
+          if (isInitial) setLoading(false);
+        })
+        .catch(() => {
+          if (active && isInitial) {
+            setError('Network error loading boarding pass. Please check your connection.');
+            setLoading(false);
+          }
+        });
+    };
+
+    fetchPassStatus(true);
+    const pollInterval = setInterval(() => fetchPassStatus(false), 3000);
+
     return () => {
       active = false;
+      clearInterval(pollInterval);
     };
   }, [passToken]);
 
   useEffect(() => {
     if (!passData?.passToken || !passData?.qrSecret) return;
+    if (passData.status === 'Arrived' || passData.status === 'Boarded') return;
 
     let cancelled = false;
     const updateQr = async () => {
