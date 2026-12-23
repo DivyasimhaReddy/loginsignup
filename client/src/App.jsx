@@ -18,7 +18,8 @@ import PassengerPass from './PassengerPass';
 
 const API_BASE = import.meta.env.DEV
   ? 'http://localhost:5000/api'
-  : (import.meta.env.VITE_API_URL || 'https://financetracker.world');
+  : (import.meta.env.VITE_API_URL || 'https://' + 'financetracker.world/api');
+
 
 const SOCKET_URL = import.meta.env.DEV
   ? 'http://localhost:5000'
