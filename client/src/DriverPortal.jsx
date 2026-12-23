@@ -125,16 +125,16 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                   scanLockRef.current = false;
                 }, 2000);
               }
-            }             } catch (err) {
+            } catch (err) {
               setScanError(err?.message || 'Network error verifying QR code.');
               setTimeout(() => {
                 scanLockRef.current = false;
               }, 2000);
-            }
- finally {
+            } finally {
               if (!isCancelled) setVerifyingQr(false);
             }
           },
+
           () => {}
         );
       } catch (err) {
