@@ -6,6 +6,7 @@ import {
   LogOut,
   ArrowLeft,
   CheckCircle2,
+  Clock,
   QrCode,
   X,
   Phone,
@@ -119,9 +120,10 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                 const updated = await api(`/passengers/${res.passenger._id}/status`, 'PUT', {
                   status: 'Arrived',
                 });
-                const arrivedPax = updated && updated._id
-                  ? updated
-                  : { ...res.passenger, status: 'Arrived' };
+                const arrivedPax =
+                  updated && updated._id
+                    ? updated
+                    : { ...res.passenger, status: 'Arrived' };
 
                 setPassengers((prev) =>
                   prev.some((p) => p._id === arrivedPax._id)
@@ -150,7 +152,9 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
       } catch (err) {
         console.error('Camera start failed:', err);
         if (!isCancelled) {
-          setScanError('Could not access camera. Please allow camera permission in Android Settings.');
+          setScanError(
+            'Could not access camera. Please allow camera permission in Android Settings.'
+          );
         }
       }
     };
@@ -180,7 +184,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
     [...list].sort((a, b) =>
       String(a.seatNumber || '').localeCompare(String(b.seatNumber || ''), undefined, {
         numeric: true,
-        sensitivity: 'base'
+        sensitivity: 'base',
       })
     );
 
@@ -195,22 +199,29 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
     activeTripIds.has(p.tripId?._id || p.tripId)
   );
   const arrivedPassengers = sortBySeat(activePassengers.filter((p) => isArrived(p.status)));
+  const pendingPassengers = sortBySeat(activePassengers.filter((p) => isPending(p.status)));
 
   const navItems = [
     { id: 'buses', label: 'Buses', icon: Bus },
     { id: 'history', label: 'Trip History', icon: History },
-    { id: 'arrived', label: 'Arrived', icon: CheckCircle2, count: arrivedPassengers.length }
+    { id: 'arrived', label: 'Arrived', icon: CheckCircle2, count: arrivedPassengers.length },
+    { id: 'pending', label: 'Pending', icon: Clock, count: pendingPassengers.length },
   ];
 
-  const renderArrivedTab = () => {
+  const renderStatusTab = (mode) => {
+    const isArrivedMode = mode === 'arrived';
+    const title = isArrivedMode ? 'Arrived' : 'Pending';
+    const subtitle = isArrivedMode
+      ? 'Click any route card to view QR-verified arrived passengers for that bus'
+      : 'Click any route card to see how many passengers still need to scan their QR pass';
+    const tripStatusList = isArrivedMode ? arrivedTripPassengers : pendingTripPassengers;
+
     if (!selectedTrip) {
       return (
         <div>
           <div className="mb-5">
-            <h2 className="text-xl sm:text-2xl font-bold text-slate-900">Arrived — Select a Bus</h2>
-            <p className="text-xs sm:text-sm text-slate-500">
-              Click any route card to view QR-verified arrived passengers for that bus
-            </p>
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-900">{title} — Select a Bus</h2>
+            <p className="text-xs sm:text-sm text-slate-500">{subtitle}</p>
           </div>
 
           {activeTrips.length === 0 ? (
@@ -248,7 +259,8 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                     </h3>
                     {(trip.busNumber || trip.busDetails) && (
                       <p className="text-xs font-medium text-slate-600 mb-3">
-                        {trip.busNumber} {trip.busNumber && trip.busDetails ? '•' : ''} {trip.busDetails}
+                        {trip.busNumber} {trip.busNumber && trip.busDetails ? '•' : ''}{' '}
+                        {trip.busDetails}
                       </p>
                     )}
                     <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
@@ -268,8 +280,8 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
 
     const q = searchQuery.trim().toLowerCase();
     const displayed = !q
-      ? arrivedTripPassengers
-      : arrivedTripPassengers.filter(
+      ? tripStatusList
+      : tripStatusList.filter(
           (p) =>
             p.seatNumber?.toLowerCase().includes(q) ||
             p.name?.toLowerCase().includes(q) ||
@@ -293,7 +305,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
         <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 mb-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-              {selectedTrip.source} - {selectedTrip.destination} (Arrived)
+              {selectedTrip.source} - {selectedTrip.destination} ({title})
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
               {selectedTrip.departureDate}
@@ -315,7 +327,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
           <input
             type="text"
             value={searchQuery}
-            placeholder="Search Arrived Seat, Name, or Boarding Point..."
+            placeholder={`Search ${title} Seat, Name, or Boarding Point...`}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full px-4 py-3 pr-16 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
           />
@@ -330,13 +342,15 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
           )}
         </div>
 
-        {/* Mobile & Tablet Cards (< lg) — Read-only QR verified list */}
+        {/* Mobile & Tablet Cards (< lg) — Read-only list */}
         <div className="lg:hidden space-y-3">
           {displayed.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-slate-400 text-sm">
               {searchQuery
-                ? `No arrived passengers matching "${searchQuery}"`
-                : 'No passengers scanned as Arrived for this bus yet.'}
+                ? `No ${title.toLowerCase()} passengers matching "${searchQuery}"`
+                : isArrivedMode
+                ? 'No passengers scanned as Arrived for this bus yet.'
+                : 'All passengers for this bus have arrived!'}
             </div>
           ) : (
             displayed.map((p) => (
@@ -353,22 +367,28 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                     <p className="text-xs text-slate-500">
                       {p.phone || 'No phone'} • {p.boardingPoint || 'Main Stop'}
                     </p>
-                    {p.boardedAt && (
+                    {isArrivedMode && p.boardedAt && (
                       <p className="text-[11px] text-emerald-700 font-medium mt-0.5">
                         Verified at {new Date(p.boardedAt).toLocaleTimeString()}
                       </p>
                     )}
                   </div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 shrink-0">
-                  Arrived
+                <span
+                  className={`px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${
+                    isArrivedMode
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}
+                >
+                  {isArrivedMode ? 'Arrived' : 'Pending'}
                 </span>
               </div>
             ))
           )}
         </div>
 
-        {/* Desktop Table (>= lg) — Read-only QR verified list */}
+        {/* Desktop Table (>= lg) — Read-only list */}
         <div className="hidden lg:block bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -378,7 +398,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                 <th className="py-3.5 px-4">Phone</th>
                 <th className="py-3.5 px-4">Boarding Point</th>
                 <th className="py-3.5 px-4">Status</th>
-                <th className="py-3.5 px-4">Verified Time</th>
+                <th className="py-3.5 px-4">{isArrivedMode ? 'Verified Time' : 'Boarding'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
@@ -386,8 +406,10 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                 <tr>
                   <td colSpan="6" className="py-8 text-center text-slate-400">
                     {searchQuery
-                      ? `No arrived passengers matching "${searchQuery}"`
-                      : 'No passengers scanned as Arrived for this bus yet.'}
+                      ? `No ${title.toLowerCase()} passengers matching "${searchQuery}"`
+                      : isArrivedMode
+                      ? 'No passengers scanned as Arrived for this bus yet.'
+                      : 'All passengers for this bus have arrived!'}
                   </td>
                 </tr>
               ) : (
@@ -398,12 +420,22 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                     <td className="py-3.5 px-4 text-slate-600">{p.phone || '-'}</td>
                     <td className="py-3.5 px-4 text-slate-600">{p.boardingPoint || '-'}</td>
                     <td className="py-3.5 px-4">
-                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-                        Arrived
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                          isArrivedMode
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {isArrivedMode ? 'Arrived' : 'Pending'}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-xs text-slate-500">
-                      {p.boardedAt ? new Date(p.boardedAt).toLocaleTimeString() : '-'}
+                      {isArrivedMode
+                        ? p.boardedAt
+                          ? new Date(p.boardedAt).toLocaleTimeString()
+                          : '-'
+                        : 'Awaiting QR scan'}
                     </td>
                   </tr>
                 ))
@@ -470,6 +502,8 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                   className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                     tab === id
                       ? 'bg-white/20 text-white'
+                      : id === 'pending'
+                      ? 'bg-amber-900/80 text-amber-200'
                       : 'bg-emerald-900 text-emerald-200'
                   }`}
                 >
@@ -500,7 +534,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
             {tab === 'buses' && !selectedTrip && (
               <div>
                 <div className="mb-5">
-                <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
                     Buses &amp; Active Routes
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-500">
@@ -629,7 +663,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                   </div>
                 </div>
 
-                {/* Live Camera QR Scanner Box (Only shown before scan) */}
+                {/* Live Camera QR Scanner Box */}
                 {scannerOpen && (
                   <div className="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 mb-5 shadow-lg border border-slate-800">
                     <div className="flex items-center justify-between mb-3">
@@ -665,12 +699,12 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                     {scanError && (
                       <div className="mt-3 bg-red-950/90 border border-red-700 text-red-200 text-xs font-semibold p-3 rounded-xl text-center">
                         {scanError}
-                      </div>
+                        </div>
                     )}
                   </div>
                 )}
 
-                {/* Scanned Passenger Result Card (Shown immediately after valid scan) */}
+                {/* Scanned Passenger Result Card */}
                 {scannedPassenger && (
                   <div className="bg-emerald-50 border-2 border-emerald-500 rounded-2xl p-4 sm:p-5 mb-5 shadow-md">
                     <div className="flex items-start justify-between gap-3">
@@ -696,7 +730,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                         className="p-1.5 rounded-lg text-slate-500 hover:bg-emerald-100"
                       >
                         <X className="w-4 h-4" />
-                        </button>
+                      </button>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-slate-700 mt-3 pt-3 border-t border-emerald-200">
@@ -734,7 +768,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                   </div>
                 )}
 
-                {/* Arrived Passengers for This Bus (Only shows passengers already scanned) */}
+                {/* Arrived Passengers for This Bus */}
                 {arrivedTripPassengers.length > 0 && (
                   <div className="space-y-3">
                     <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wider">
@@ -785,7 +819,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                         (p) => (p.tripId?._id || p.tripId) === trip._id
                       );
                       const arrivedCount = tripPax.filter((p) => isArrived(p.status)).length;
-                      const unboardedCount = tripPax.filter((p) => !isArrived(p.status)).length;
+                      const pendingCount = tripPax.filter((p) => !isArrived(p.status)).length;
 
                       return (
                         <div
@@ -812,7 +846,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                               Arrived: {arrivedCount}
                             </span>
                             <span className="px-3 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700">
-                              Pending: {unboardedCount}
+                              Pending: {pendingCount}
                             </span>
                             <span className="px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700">
                               Completed
@@ -826,7 +860,8 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
               </div>
             )}
 
-            {tab === 'arrived' && renderArrivedTab()}
+            {tab === 'arrived' && renderStatusTab('arrived')}
+            {tab === 'pending' && renderStatusTab('pending')}
           </>
         )}
       </main>
