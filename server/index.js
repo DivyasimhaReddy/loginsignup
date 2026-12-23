@@ -32,9 +32,11 @@ app.options('/{*splat}', cors());
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 15,
-  message: { message: 'Too many attempts. Please try again after 15 minutes.' },
+  max: 30,
+  skipSuccessfulRequests: true,
+  message: { message: 'Too many failed attempts. Please try again after 15 minutes.' },
 });
+
 
 const server = http.createServer(app);
 const io = new Server(server, {
