@@ -59,6 +59,7 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
       ? 'https://' + 'wa.me/' + waPhone + '?text=' + encodedMsg
       : 'https://' + 'wa.me/?text=' + encodedMsg;
     window.open(waUrl, '_blank', 'noopener,noreferrer');
+  };
 
 
 
