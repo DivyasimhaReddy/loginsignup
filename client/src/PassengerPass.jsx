@@ -22,7 +22,7 @@ async function signQrClient(passToken, secret, timeStep) {
     .slice(0, 20);
 }
 
-export default function PassengerPass({ passToken, apiBase = '/api' }) {
+export default function PassengerPass({ passToken }) {
   const [passData, setPassData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -31,9 +31,8 @@ export default function PassengerPass({ passToken, apiBase = '/api' }) {
 
   useEffect(() => {
     let active = true;
-    const baseUrl = (apiBase && apiBase.trim() !== '' ? apiBase : '/api').replace(/\/+$/, '');
 
-    fetch(`${baseUrl}/pass/${passToken}`)
+    fetch('/api/pass/' + passToken)
       .then(async (res) => {
         const contentType = res.headers.get('content-type') || '';
         if (!contentType.includes('application/json')) {
@@ -59,7 +58,7 @@ export default function PassengerPass({ passToken, apiBase = '/api' }) {
     return () => {
       active = false;
     };
-  }, [passToken, apiBase]);
+  }, [passToken]);
 
   useEffect(() => {
     if (!passData?.passToken || !passData?.qrSecret) return;
