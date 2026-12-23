@@ -28,7 +28,7 @@ const corsOptions = {
 };
 
 app.use(cors(corsOptions));
-app.options('*', cors(corsOptions));
+app.options('/{*splat}', cors());
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
