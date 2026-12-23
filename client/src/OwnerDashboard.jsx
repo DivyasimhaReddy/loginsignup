@@ -55,10 +55,10 @@ export default function OwnerDashboard({ user, socket, api, onLogout }) {
       trip?.busNumber ? `, Bus ${trip.busNumber}` : ''
     }) is ready. Open this link at the bus door (refreshes every 30s): ${url}`;
     const waUrl = waPhone
-      ? `https://wa.me{waPhone}?text=${encodeURIComponent(msg)}`
-      : `https://wa.me{encodeURIComponent(msg)}`;
-    window.open(waUrl, '_blank', 'noopener,noreferrer');
-  };
+    ? `https://wa.me{waPhone}?text=${encodeURIComponent(msg)}`
+    : `https://wa.me{encodeURIComponent(msg)}`;
+  window.open(waUrl, '_blank', 'noopener,noreferrer');
+};
 
 
   useEffect(() => {
