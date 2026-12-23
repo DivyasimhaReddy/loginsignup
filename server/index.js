@@ -552,3 +552,4 @@ route('delete', '/trips/:id', auth, ownerOnly, async (req, res) => {
 
 const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => console.log(`BusSync Server running on port ${PORT}`));
+
