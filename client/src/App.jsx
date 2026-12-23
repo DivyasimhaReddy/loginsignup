@@ -20,44 +20,42 @@ const API_BASE = import.meta.env.DEV
   ? 'http://localhost:5000'
   : (import.meta.env.VITE_API_URL || 'https://' + 'financetracker.world');
 
-
-
 const SOCKET_URL = import.meta.env.DEV
   ? 'http://localhost:5000'
-  : (import.meta.env.VITE_SOCKET_URL || 'https://financetracker.world');
+  : (import.meta.env.VITE_SOCKET_URL || 'https://' + 'financetracker.world');
 
-  export default function App() {
-    const pathMatch = window.location.pathname.match(/^\/pass\/([a-zA-Z0-9_-]+)/);
-  
-    const [token, setToken] = useState(localStorage.getItem('bussync_token') || '');
-    const [user, setUser] = useState(() => {
-      try {
-        return JSON.parse(localStorage.getItem('bussync_user'));
-      } catch {
-        return null;
-      }
-    });
-    const [socket, setSocket] = useState(null);
-    const [authMode, setAuthMode] = useState('login');
-    const [authRole, setAuthRole] = useState('owner');
-    const [showPassword, setShowPassword] = useState(false);
-    const [submitting, setSubmitting] = useState(false);
-    const [error, setError] = useState('');
-  
-    useEffect(() => {
-      if (!token || pathMatch) return;
-      const s = io(SOCKET_URL, { transports: ['websocket', 'polling'] });
-      setSocket(s);
-      return () => s.disconnect();
-    }, [token, pathMatch]);
-  
-    if (pathMatch) {
-      return <PassengerPass passToken={pathMatch[1]} apiBase={API_BASE} />;
+export default function App() {
+  const pathMatch = window.location.pathname.match(/^\/pass\/([a-zA-Z0-9_-]+)/);
+
+  const [token, setToken] = useState(localStorage.getItem('bussync_token') || '');
+  const [user, setUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('bussync_user'));
+    } catch {
+      return null;
     }
-  
+  });
+  const [socket, setSocket] = useState(null);
+  const [authMode, setAuthMode] = useState('login');
+  const [authRole, setAuthRole] = useState('owner');
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!token || pathMatch) return;
+    const s = io(SOCKET_URL, { transports: ['websocket', 'polling'] });
+    setSocket(s);
+    return () => s.disconnect();
+  }, [token, pathMatch]);
+
+  if (pathMatch) {
+    return <PassengerPass passToken={pathMatch[1]} apiBase={API_BASE} />;
+  }
 
   const api = async (path, method = 'GET', body = null) => {
-    const res = await fetch(`${API_BASE}${path}`, {
+    const cleanPath = path.startsWith('/api/') ? path : `/api${path.startsWith('/') ? path : `/${path}`}`;
+    const res = await fetch(`${API_BASE}${cleanPath}`, {
       method,
       headers: {
         'Content-Type': 'application/json',
@@ -65,6 +63,10 @@ const SOCKET_URL = import.meta.env.DEV
       },
       ...(body ? { body: JSON.stringify(body) } : {})
     });
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      throw new Error(`Server error (${res.status}). Please try again.`);
+    }
     return res.json();
   };
 

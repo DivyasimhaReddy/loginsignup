@@ -6,7 +6,6 @@ import {
   LogOut,
   ArrowLeft,
   CheckCircle2,
-  XCircle,
   QrCode,
   X,
   Phone,
@@ -114,10 +113,22 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                 qrPayload: decodedText,
                 tripId: selectedTripId,
               });
-              
 
               if (res?.verified && res?.passenger) {
-                setScannedPassenger(res.passenger);
+                // Automatically mark passenger as Arrived on scan
+                const updated = await api(`/passengers/${res.passenger._id}/status`, 'PUT', {
+                  status: 'Arrived',
+                });
+                const arrivedPax = updated && updated._id
+                  ? updated
+                  : { ...res.passenger, status: 'Arrived' };
+
+                setPassengers((prev) =>
+                  prev.some((p) => p._id === arrivedPax._id)
+                    ? prev.map((p) => (p._id === arrivedPax._id ? arrivedPax : p))
+                    : [...prev, arrivedPax]
+                );
+                setScannedPassenger(arrivedPax);
                 setScannerOpen(false);
               } else {
                 setScanError(res?.message || 'Invalid or expired QR code.');
@@ -134,7 +145,6 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
               if (!isCancelled) setVerifyingQr(false);
             }
           },
-
           () => {}
         );
       } catch (err) {
@@ -159,27 +169,12 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
     };
   }, [scannerOpen, selectedTripId, api]);
 
-  const handleStatusChange = async (passengerId, newStatus) => {
-    const updated = await api(`/passengers/${passengerId}/status`, 'PUT', {
-      status: newStatus
-    });
-    if (updated && updated._id) {
-      setPassengers((prev) =>
-        prev.map((p) => (p._id === updated._id ? updated : p))
-      );
-      if (scannedPassenger?._id === updated._id) {
-        setScannedPassenger(null);
-      }
-    }
-  };
-
   const activeTrips = trips.filter((t) => t.status !== 'Completed');
   const historyTrips = trips.filter((t) => t.status === 'Completed');
   const activeTripIds = new Set(activeTrips.map((t) => t._id));
 
   const isArrived = (st) => st === 'Arrived' || st === 'Boarded';
-  const isNotArrived = (st) => st === 'Not Arrived' || st === 'Not Boarded';
-  const isPending = (st) => !isArrived(st) && !isNotArrived(st) && st !== 'Cancelled';
+  const isPending = (st) => !isArrived(st) && st !== 'Cancelled';
 
   const sortBySeat = (list) =>
     [...list].sort((a, b) =>
@@ -194,47 +189,28 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
     passengers.filter((p) => (p.tripId?._id || p.tripId) === selectedTripId)
   );
   const pendingTripPassengers = selectedTripPassengers.filter((p) => isPending(p.status));
-
-  const filteredPendingPassengers = pendingTripPassengers.filter((p) => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      p.seatNumber?.toLowerCase().includes(q) ||
-      p.name?.toLowerCase().includes(q) ||
-      p.phone?.toLowerCase().includes(q) ||
-      p.boardingPoint?.toLowerCase().includes(q)
-    );
-  });
+  const arrivedTripPassengers = selectedTripPassengers.filter((p) => isArrived(p.status));
 
   const activePassengers = passengers.filter((p) =>
     activeTripIds.has(p.tripId?._id || p.tripId)
   );
   const arrivedPassengers = sortBySeat(activePassengers.filter((p) => isArrived(p.status)));
-  const notArrivedPassengers = sortBySeat(activePassengers.filter((p) => isNotArrived(p.status)));
-
-  const badge = (st) => {
-    if (isArrived(st)) return 'bg-emerald-100 text-emerald-800';
-    if (isNotArrived(st)) return 'bg-red-100 text-red-800';
-    if (st === 'Cancelled') return 'bg-slate-200 text-slate-600';
-    return 'bg-amber-100 text-amber-800';
-  };
 
   const navItems = [
     { id: 'buses', label: 'Buses', icon: Bus },
     { id: 'history', label: 'Trip History', icon: History },
-    { id: 'arrived', label: 'Arrived', icon: CheckCircle2, count: arrivedPassengers.length },
-    { id: 'not-arrived', label: 'Not Arrived', icon: XCircle, count: notArrivedPassengers.length }
+    { id: 'arrived', label: 'Arrived', icon: CheckCircle2, count: arrivedPassengers.length }
   ];
 
-  const renderStatusTab = (title, subtitle, mode) => {
-    const statusPredicate = mode === 'arrived' ? isArrived : isNotArrived;
-
+  const renderArrivedTab = () => {
     if (!selectedTrip) {
       return (
         <div>
           <div className="mb-5">
-            <h2 className="text-xl sm:text-2xl font-bold text-slate-900">{title} — Select a Bus</h2>
-            <p className="text-xs sm:text-sm text-slate-500">{subtitle}</p>
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-900">Arrived — Select a Bus</h2>
+            <p className="text-xs sm:text-sm text-slate-500">
+              Click any route card to view QR-verified arrived passengers for that bus
+            </p>
           </div>
 
           {activeTrips.length === 0 ? (
@@ -247,7 +223,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                 const tripPax = passengers.filter(
                   (p) => (p.tripId?._id || p.tripId) === trip._id
                 );
-                const statusCount = tripPax.filter((p) => statusPredicate(p.status)).length;
+                const arrivedCount = tripPax.filter((p) => isArrived(p.status)).length;
                 const pendingCount = tripPax.filter((p) => isPending(p.status)).length;
 
                 return (
@@ -276,13 +252,9 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                       </p>
                     )}
                     <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                      <span className="text-slate-500">Pending: {pendingCount}</span>
-                      <span
-                        className={`font-semibold ${
-                          mode === 'arrived' ? 'text-emerald-700' : 'text-red-700'
-                        }`}
-                      >
-                        {title}: {statusCount} / {tripPax.length}
+                      <span className="text-amber-700 font-semibold">Pending: {pendingCount}</span>
+                      <span className="font-semibold text-emerald-700">
+                        Arrived: {arrivedCount} / {tripPax.length}
                       </span>
                     </div>
                   </div>
@@ -294,11 +266,10 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
       );
     }
 
-    const tripStatusList = selectedTripPassengers.filter((p) => statusPredicate(p.status));
     const q = searchQuery.trim().toLowerCase();
     const displayed = !q
-      ? tripStatusList
-      : tripStatusList.filter(
+      ? arrivedTripPassengers
+      : arrivedTripPassengers.filter(
           (p) =>
             p.seatNumber?.toLowerCase().includes(q) ||
             p.name?.toLowerCase().includes(q) ||
@@ -322,7 +293,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
         <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 mb-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-              {selectedTrip.source} - {selectedTrip.destination} ({title})
+              {selectedTrip.source} - {selectedTrip.destination} (Arrived)
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
               {selectedTrip.departureDate}
@@ -334,12 +305,8 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
             <span className="px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 font-bold">
               Pending: {pendingTripPassengers.length}
             </span>
-            <span
-              className={`px-3 py-1.5 rounded-lg font-bold ${
-                mode === 'arrived' ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'
-              }`}
-            >
-              {title}: {tripStatusList.length} / {selectedTripPassengers.length}
+            <span className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 font-bold">
+              Arrived: {arrivedTripPassengers.length} / {selectedTripPassengers.length}
             </span>
           </div>
         </div>
@@ -348,7 +315,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
           <input
             type="text"
             value={searchQuery}
-            placeholder={`Search ${title} Seat, Name, or Boarding Point...`}
+            placeholder="Search Arrived Seat, Name, or Boarding Point..."
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full px-4 py-3 pr-16 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
           />
@@ -363,70 +330,45 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
           )}
         </div>
 
-        {/* Mobile & Tablet Cards (< lg) */}
+        {/* Mobile & Tablet Cards (< lg) — Read-only QR verified list */}
         <div className="lg:hidden space-y-3">
           {displayed.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-slate-400 text-sm">
               {searchQuery
-                ? `No passengers matching "${searchQuery}"`
-                : `No passengers marked as ${title} for this bus yet.`}
+                ? `No arrived passengers matching "${searchQuery}"`
+                : 'No passengers scanned as Arrived for this bus yet.'}
             </div>
           ) : (
             displayed.map((p) => (
               <div
                 key={p._id}
-                className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3"
+                className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center justify-between gap-3"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold text-xs">
-                      {p.seatNumber}
-                    </span>
-                    <div>
-                      <p className="font-bold text-slate-900 text-sm">{p.name}</p>
-                      <p className="text-xs text-slate-500">
-                        {p.phone || 'No phone'} • {p.boardingPoint || 'Main Stop'}
-                      </p>
-                    </div>
-                  </div>
-                  <span className={`px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${badge(p.status)}`}>
-                    {p.status}
+                <div className="flex items-center gap-3">
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold text-xs">
+                    {p.seatNumber}
                   </span>
+                  <div>
+                    <p className="font-bold text-slate-900 text-sm">{p.name}</p>
+                    <p className="text-xs text-slate-500">
+                      {p.phone || 'No phone'} • {p.boardingPoint || 'Main Stop'}
+                    </p>
+                    {p.boardedAt && (
+                      <p className="text-[11px] text-emerald-700 font-medium mt-0.5">
+                        Verified at {new Date(p.boardedAt).toLocaleTimeString()}
+                      </p>
+                    )}
+                  </div>
                 </div>
-
-                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
-                  {mode !== 'arrived' && (
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange(p._id, 'Arrived')}
-                      className="py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700"
-                    >
-                      Mark Arrived
-                    </button>
-                  )}
-                  {mode !== 'not-arrived' && (
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange(p._id, 'Not Arrived')}
-                      className="py-2 rounded-lg text-xs font-bold bg-red-600 text-white hover:bg-red-700"
-                    >
-                      Mark Not Arrived
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleStatusChange(p._id, 'Pending')}
-                    className="py-2 rounded-lg text-xs font-bold border border-amber-300 bg-amber-50 text-amber-800"
-                  >
-                    Move to Pending
-                  </button>
-                </div>
+                <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 shrink-0">
+                  Arrived
+                </span>
               </div>
             ))
           )}
         </div>
 
-        {/* Desktop Table (>= lg) */}
+        {/* Desktop Table (>= lg) — Read-only QR verified list */}
         <div className="hidden lg:block bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -435,8 +377,8 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                 <th className="py-3.5 px-4">Passenger</th>
                 <th className="py-3.5 px-4">Phone</th>
                 <th className="py-3.5 px-4">Boarding Point</th>
-                <th className="py-3.5 px-4">Status &amp; Switch</th>
-                <th className="py-3.5 px-4">Time</th>
+                <th className="py-3.5 px-4">Status</th>
+                <th className="py-3.5 px-4">Verified Time</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
@@ -444,8 +386,8 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                 <tr>
                   <td colSpan="6" className="py-8 text-center text-slate-400">
                     {searchQuery
-                      ? `No passengers matching "${searchQuery}"`
-                      : `No passengers marked as ${title} for this bus yet.`}
+                      ? `No arrived passengers matching "${searchQuery}"`
+                      : 'No passengers scanned as Arrived for this bus yet.'}
                   </td>
                 </tr>
               ) : (
@@ -456,36 +398,9 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                     <td className="py-3.5 px-4 text-slate-600">{p.phone || '-'}</td>
                     <td className="py-3.5 px-4 text-slate-600">{p.boardingPoint || '-'}</td>
                     <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-2">
-                        <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${badge(p.status)}`}>
-                          {p.status}
-                        </span>
-                        {mode !== 'arrived' && (
-                          <button
-                            type="button"
-                            onClick={() => handleStatusChange(p._id, 'Arrived')}
-                            className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700"
-                          >
-                            Arrived
-                          </button>
-                        )}
-                        {mode !== 'not-arrived' && (
-                          <button
-                            type="button"
-                            onClick={() => handleStatusChange(p._id, 'Not Arrived')}
-                            className="px-2.5 py-1 rounded-lg text-xs font-bold bg-red-600 text-white hover:bg-red-700"
-                          >
-                            Not Arrived
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleStatusChange(p._id, 'Pending')}
-                          className="px-2.5 py-1 rounded-lg text-xs font-bold border border-amber-300 bg-amber-50 text-amber-800"
-                        >
-                          Pending
-                        </button>
-                        </div>
+                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                        Arrived
+                      </span>
                     </td>
                     <td className="py-3.5 px-4 text-xs text-slate-500">
                       {p.boardedAt ? new Date(p.boardedAt).toLocaleTimeString() : '-'}
@@ -499,6 +414,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
       </div>
     );
   };
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row">
       {/* Responsive Sidebar / Top Mobile Header */}
@@ -527,7 +443,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
         </div>
 
         <nav className={`${mobileMenuOpen ? 'block' : 'hidden'} md:block p-3 space-y-1`}>
-        {navItems.map(({ id, label, icon: Icon, count }) => (
+          {navItems.map(({ id, label, icon: Icon, count }) => (
             <button
               key={id}
               onClick={() => {
@@ -554,9 +470,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                   className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                     tab === id
                       ? 'bg-white/20 text-white'
-                      : id === 'arrived'
-                      ? 'bg-emerald-900 text-emerald-200'
-                      : 'bg-red-950/80 text-red-200'
+                      : 'bg-emerald-900 text-emerald-200'
                   }`}
                 >
                   {count}
@@ -586,11 +500,11 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
             {tab === 'buses' && !selectedTrip && (
               <div>
                 <div className="mb-5">
-                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
                     Buses &amp; Active Routes
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-500">
-                    Tap any route card to scan QR passes and verify passenger arrivals
+                    Tap any route card to open the QR scanner and verify passenger arrivals
                   </p>
                 </div>
 
@@ -677,28 +591,45 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                     Back to All Buses
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setScanError('');
-                      setScannedPassenger(null);
-                      setScannerOpen((prev) => !prev);
-                    }}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition"
-                  >
-                    {scannerOpen ? (
-                      <>
-                        <X className="w-4 h-4" /> Close Scanner
-                      </>
-                    ) : (
-                      <>
-                        <QrCode className="w-4 h-4" /> Scan Passenger QR
-                      </>
-                    )}
-                  </button>
+                  {!scannerOpen && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setScanError('');
+                        setScannedPassenger(null);
+                        setScannerOpen(true);
+                      }}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition"
+                    >
+                      <QrCode className="w-4 h-4" /> Scan Next Passenger
+                    </button>
+                  )}
                 </div>
 
-                {/* Live Camera QR Scanner Box */}
+                {/* Trip Summary Banner */}
+                <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 mb-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                      {selectedTrip.source} - {selectedTrip.destination}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                      {selectedTrip.departureDate}
+                      {selectedTrip.departureTime ? ` at ${selectedTrip.departureTime}` : ''}
+                      {selectedTrip.busNumber ? ` • Bus: ${selectedTrip.busNumber}` : ''}
+                      {selectedTrip.busDetails ? ` • ${selectedTrip.busDetails}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 font-bold">
+                      Pending: {pendingTripPassengers.length}
+                    </span>
+                    <span className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 font-bold">
+                      Arrived: {arrivedTripPassengers.length} / {selectedTripPassengers.length}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Live Camera QR Scanner Box (Only shown before scan) */}
                 {scannerOpen && (
                   <div className="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 mb-5 shadow-lg border border-slate-800">
                     <div className="flex items-center justify-between mb-3">
@@ -739,7 +670,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                   </div>
                 )}
 
-                {/* Verified Scanned Passenger Card (Confirm Arrived / Not Arrived) */}
+                {/* Scanned Passenger Result Card (Shown immediately after valid scan) */}
                 {scannedPassenger && (
                   <div className="bg-emerald-50 border-2 border-emerald-500 rounded-2xl p-4 sm:p-5 mb-5 shadow-md">
                     <div className="flex items-start justify-between gap-3">
@@ -749,7 +680,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                             Seat {scannedPassenger.seatNumber}
                           </span>
                           <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-800">
-                            <ShieldCheck className="w-4 h-4" /> Verified Live QR Pass
+                            <CheckCircle2 className="w-4 h-4" /> Arrived &amp; Verified
                           </span>
                         </div>
                         <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 mt-2">
@@ -758,11 +689,14 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                       </div>
                       <button
                         type="button"
-                        onClick={() => setScannedPassenger(null)}
+                        onClick={() => {
+                          setScannedPassenger(null);
+                          setScannerOpen(true);
+                        }}
                         className="p-1.5 rounded-lg text-slate-500 hover:bg-emerald-100"
                       >
                         <X className="w-4 h-4" />
-                      </button>
+                        </button>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-slate-700 mt-3 pt-3 border-t border-emerald-200">
@@ -779,203 +713,59 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                         </span>
                       </p>
                       <p>
-                        <strong>Current Status:</strong>{' '}
-                        <span
-                          className={`px-2 py-0.5 rounded-full font-bold ${badge(
-                            scannedPassenger.status
-                          )}`}
-                        >
-                          {scannedPassenger.status || 'Pending'}
+                        <strong>Status:</strong>{' '}
+                        <span className="px-2 py-0.5 rounded-full font-bold bg-emerald-200 text-emerald-900">
+                          Arrived
                         </span>
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 mt-4">
-                      <button
-                        type="button"
-                        onClick={() => handleStatusChange(scannedPassenger._id, 'Arrived')}
-                        className="py-3 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition"
-                      >
-                        Confirm Arrived
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleStatusChange(scannedPassenger._id, 'Not Arrived')}
-                        className="py-3 rounded-xl text-sm font-bold bg-red-600 hover:bg-red-700 text-white shadow-sm transition"
-                      >
-                        Mark Not Arrived
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setScannedPassenger(null);
+                        setScanError('');
+                        setScannerOpen(true);
+                      }}
+                      className="w-full mt-4 py-3 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition flex items-center justify-center gap-2"
+                    >
+                      <QrCode className="w-4 h-4" /> Done — Scan Next Passenger
+                    </button>
                   </div>
                 )}
 
-                {/* Trip Header Card */}
-                <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 mb-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-                      {selectedTrip.source} - {selectedTrip.destination}
-                    </h2>
-                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                      {selectedTrip.departureDate}
-                      {selectedTrip.departureTime ? ` at ${selectedTrip.departureTime}` : ''}
-                      {selectedTrip.busNumber ? ` • Bus: ${selectedTrip.busNumber}` : ''}
-                      {selectedTrip.busDetails ? ` • ${selectedTrip.busDetails}` : ''}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 font-bold">
-                      Pending: {pendingTripPassengers.length}
-                    </span>
-                    <span className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 font-bold">
-                      Arrived: {selectedTripPassengers.filter((p) => isArrived(p.status)).length} /{' '}
-                      {selectedTripPassengers.length}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Search Box */}
-                <div className="relative mb-4">
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    placeholder="Search Pending Seat (L12), Name, or Boarding Point..."
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full px-4 py-3 pr-16 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500 hover:text-slate-800"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-
-                {/* Mobile & Tablet Passenger Cards (< lg) — No cut-off buttons */}
-                <div className="lg:hidden space-y-3">
-                  {filteredPendingPassengers.length === 0 ? (
-                    <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-slate-400 text-sm">
-                      {searchQuery
-                        ? `No pending passengers matching "${searchQuery}"`
-                        : selectedTripPassengers.length > 0
-                        ? 'All passengers for this trip have been checked off (see Arrived / Not Arrived tabs).'
-                        : 'No passengers assigned to this trip yet.'}
-                    </div>
-                  ) : (
-                    filteredPendingPassengers.map((p) => (
+                {/* Arrived Passengers for This Bus (Only shows passengers already scanned) */}
+                {arrivedTripPassengers.length > 0 && (
+                  <div className="space-y-3">
+                    <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wider">
+                      Arrived Passengers ({arrivedTripPassengers.length})
+                    </h3>
+                    {arrivedTripPassengers.map((p) => (
                       <div
                         key={p._id}
-                        className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3"
+                        className="bg-white border border-emerald-200 rounded-xl p-4 shadow-sm flex items-center justify-between gap-3"
                       >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-center gap-3">
-                            <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold text-xs">
-                              {p.seatNumber}
-                            </span>
-                            <div>
-                              <p className="font-bold text-slate-900 text-sm">{p.name}</p>
-                              <p className="text-xs text-slate-500">
-                                {p.phone || 'No phone'} • {p.boardingPoint || 'Main Stop'}
-                              </p>
-                            </div>
-                          </div>
-                          <span
-                            className={`px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${badge(
-                              p.status
-                            )}`}
-                          >
-                            {p.status || 'Pending'}
+                        <div className="flex items-center gap-3">
+                          <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold text-xs">
+                            {p.seatNumber}
                           </span>
+                          <div>
+                            <p className="font-bold text-slate-900 text-sm">{p.name}</p>
+                            <p className="text-xs text-slate-500">
+                              {p.boardingPoint || 'Main Stop'}
+                              {p.boardedAt
+                                ? ` • Verified ${new Date(p.boardedAt).toLocaleTimeString()}`
+                                : ''}
+                            </p>
+                          </div>
                         </div>
-
-                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
-                          <button
-                            type="button"
-                            onClick={() => handleStatusChange(p._id, 'Arrived')}
-                            className="py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition"
-                          >
-                            Arrived
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleStatusChange(p._id, 'Not Arrived')}
-                            className="py-2 rounded-lg text-xs font-bold bg-red-600 text-white hover:bg-red-700 transition"
-                          >
-                            Not Arrived
-                          </button>
-                        </div>
+                        <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 shrink-0">
+                          Arrived
+                        </span>
                       </div>
-                    ))
-                  )}
-                </div>
-
-                {/* Desktop Table (>= lg) */}
-                <div className="hidden lg:block bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
-                        <th className="py-3.5 px-4">Seat</th>
-                        <th className="py-3.5 px-4">Passenger</th>
-                        <th className="py-3.5 px-4">Phone</th>
-                        <th className="py-3.5 px-4">Boarding Point</th>
-                        <th className="py-3.5 px-4">Arrival Status</th>
-                        <th className="py-3.5 px-4">Time</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-sm">
-                      {filteredPendingPassengers.length === 0 ? (
-                        <tr>
-                          <td colSpan="6" className="py-8 text-center text-slate-400">
-                            {searchQuery
-                              ? `No pending passengers matching "${searchQuery}"`
-                              : selectedTripPassengers.length > 0
-                              ? 'All passengers for this trip have been checked off (see Arrived / Not Arrived tabs).'
-                              : 'No passengers assigned to this trip yet.'}
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredPendingPassengers.map((p) => (
-                          <tr key={p._id} className="hover:bg-slate-50/80">
-                            <td className="py-3.5 px-4 font-bold text-slate-900">{p.seatNumber}</td>
-                            <td className="py-3.5 px-4 font-semibold text-slate-800">{p.name}</td>
-                            <td className="py-3.5 px-4 text-slate-600">{p.phone || '-'}</td>
-                            <td className="py-3.5 px-4 text-slate-600">{p.boardingPoint || '-'}</td>
-                            <td className="py-3.5 px-4">
-                              <div className="flex items-center gap-2">
-                                <span
-                                  className={`px-2.5 py-1 rounded-full text-xs font-semibold ${badge(
-                                    p.status
-                                  )}`}
-                                >
-                                  {p.status || 'Pending'}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleStatusChange(p._id, 'Arrived')}
-                                  className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700"
-                                >
-                                  Arrived
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleStatusChange(p._id, 'Not Arrived')}
-                                  className="px-2.5 py-1 rounded-lg text-xs font-bold bg-red-600 text-white hover:bg-red-700"
-                                >
-                                  Not Arrived
-                                </button>
-                              </div>
-                            </td>
-                            <td className="py-3.5 px-4 text-xs text-slate-500">
-                              {p.boardedAt ? new Date(p.boardedAt).toLocaleTimeString() : '-'}
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -995,7 +785,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                         (p) => (p.tripId?._id || p.tripId) === trip._id
                       );
                       const arrivedCount = tripPax.filter((p) => isArrived(p.status)).length;
-                      const notArrivedCount = tripPax.filter((p) => !isArrived(p.status)).length;
+                      const unboardedCount = tripPax.filter((p) => !isArrived(p.status)).length;
 
                       return (
                         <div
@@ -1021,8 +811,8 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
                             <span className="px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700">
                               Arrived: {arrivedCount}
                             </span>
-                            <span className="px-3 py-1 rounded-lg text-xs font-semibold bg-red-50 text-red-700">
-                              Not Arrived: {notArrivedCount}
+                            <span className="px-3 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700">
+                              Pending: {unboardedCount}
                             </span>
                             <span className="px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700">
                               Completed
@@ -1036,19 +826,7 @@ export default function DriverPortal({ user, socket, api, onLogout }) {
               </div>
             )}
 
-            {tab === 'arrived' &&
-              renderStatusTab(
-                'Arrived',
-                'Click any route card to view arrived passengers for that bus',
-                'arrived'
-              )}
-
-            {tab === 'not-arrived' &&
-              renderStatusTab(
-                'Not Arrived',
-                'Click any route card to view not-arrived passengers for that bus',
-                'not-arrived'
-              )}
+            {tab === 'arrived' && renderArrivedTab()}
           </>
         )}
       </main>

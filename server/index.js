@@ -66,7 +66,10 @@ app.use((req, _res, next) => {
 });
 
 const JWT_SECRET = process.env.JWT_SECRET || 'bussync_secret_2026';
-mongoose.connect(process.env.MONGO_URI).then(() => console.log('MongoDB Connected')).catch(console.error);
+mongoose
+  .connect(process.env.MONGO_URI)
+  .then(() => console.log('MongoDB Connected'))
+  .catch(console.error);
 
 io.on('connection', (s) => {
   s.on('join_owner_room', (id) => id && s.join(`owner_${id}`));
@@ -95,6 +98,7 @@ const route = (m, p, ...h) => {
   app[m](p, ...h);
   app[m](`/api${p}`, ...h);
 };
+
 const sign = (u, ownerId) =>
   jwt.sign({ id: u._id, role: u.role, ownerId, name: u.name }, JWT_SECRET, { expiresIn: '7d' });
 
@@ -104,6 +108,11 @@ const signQrWindow = (passToken, secret, timeStep) =>
     .update(`${passToken}:${timeStep}`)
     .digest('hex')
     .slice(0, 20);
+
+const popPax = (q) =>
+  q
+    .populate('markedByDriverId', 'name')
+    .populate('tripId', 'source destination departureDate departureTime busNumber busDetails');
 
 route('get', '/health', (_, res) => res.json({ status: 'ok' }));
 
@@ -136,7 +145,7 @@ route('get', '/pass/:passToken', async (req, res) => {
   }
 });
 
-// DRIVER QR VERIFICATION HANDSHAKE (Verifies trip match + 30s time window + HMAC signature)
+// DRIVER QR VERIFICATION HANDSHAKE (Verifies trip + 30s HMAC window + auto-marks Arrived)
 route('post', '/qr/verify', auth, async (req, res) => {
   try {
     const { qrPayload, tripId } = req.body;
@@ -190,9 +199,25 @@ route('post', '/qr/verify', auth, async (req, res) => {
       });
     }
 
+    // Automatically mark passenger as Arrived upon valid QR verification
+    passenger.status = 'Arrived';
+    passenger.boardedAt = new Date();
+    passenger.markedByDriverId = req.user.id;
+    passenger.statusHistory.push({
+      status: 'Arrived',
+      changedBy: req.user.id,
+      changedByName: req.user.name,
+      timestamp: new Date(),
+    });
+    await passenger.save();
+
+    const populatedPassenger = await popPax(Passenger.findById(passenger._id));
+    io.to(`owner_${passenger.ownerId}`).emit('passenger_updated', populatedPassenger);
+    io.to(`trip_${passengerTripId}`).emit('passenger_updated', populatedPassenger);
+
     res.json({
       verified: true,
-      passenger,
+      passenger: populatedPassenger,
     });
   } catch (e) {
     res.status(500).json({ message: e.message });
@@ -399,11 +424,6 @@ route('put', '/trips/:id/status', auth, ownerOnly, async (req, res) => {
 });
 
 // PASSENGERS
-const popPax = (q) =>
-  q
-    .populate('markedByDriverId', 'name')
-    .populate('tripId', 'source destination departureDate departureTime busNumber busDetails');
-
 route('get', '/passengers', auth, async (req, res) => {
   const filter = { ownerId: req.user.ownerId, ...(req.query.tripId ? { tripId: req.query.tripId } : {}) };
   const list = await popPax(Passenger.find(filter)).sort({ seatNumber: 1 });
@@ -552,4 +572,3 @@ route('delete', '/trips/:id', auth, ownerOnly, async (req, res) => {
 
 const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => console.log(`BusSync Server running on port ${PORT}`));
-
